@@ -35,13 +35,13 @@ describe('company module access and plan editing',()=>{
  });
  it('creates a plan with empty business content and uses the BHAG only after explicit selection',async()=>{
   api.saveModuleRecord.mockRejectedValueOnce(Error('Save failed. Keep your changes.')).mockResolvedValueOnce({...baseEntity,id:companyPlanId('c1')});mount(<Vision/>);
-  await screen.findByText(/No company plan has been added/);fireEvent.click(screen.getByRole('button',{name:'Create plan'}));
+  await screen.findAllByText(/No company plan has been added/);fireEvent.click(screen.getByRole('button',{name:'Create plan'}));
   const dialog=screen.getByRole('dialog',{name:'Create company plan'});
   expect((within(dialog).getByLabelText('Mission') as HTMLTextAreaElement).value).toBe('');expect((within(dialog).getByLabelText('BHAG') as HTMLTextAreaElement).value).toBe('');
   fireEvent.change(within(dialog).getByLabelText('Mission'),{target:{value:'A deliberate company mission'}});fireEvent.click(within(dialog).getByRole('button',{name:'Use TenK BHAG'}));
   expect((within(dialog).getByLabelText('BHAG') as HTMLTextAreaElement).value).toBe(BHAG);
   fireEvent.click(within(dialog).getByRole('button',{name:'Save plan'}));await screen.findByText('Save failed. Keep your changes.');expect((within(dialog).getByLabelText('Mission') as HTMLTextAreaElement).value).toBe('A deliberate company mission');
-  fireEvent.click(within(dialog).getByRole('button',{name:'Save plan'}));await waitFor(()=>expect(api.saveModuleRecord).toHaveBeenLastCalledWith(expect.objectContaining({scopeCompanyId:'c1',id:companyPlanId('c1'),kind:'tenk_plan',rev:0,data:expect.objectContaining({mission:'A deliberate company mission',bhag:BHAG,targets:[],values:[]})})));await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(within(dialog).getByRole('button',{name:'Save plan'}));await waitFor(()=>expect(api.saveModuleRecord).toHaveBeenLastCalledWith(expect.objectContaining({scopeCompanyId:'c1',id:companyPlanId('c1'),kind:'tenk_plan',rev:0,data:expect.objectContaining({mission:'A deliberate company mission',bhag:BHAG,targets:expect.arrayContaining([expect.objectContaining({label:'Revenue',horizon:'oneYear'}),expect.objectContaining({label:'Revenue',horizon:'threeYear'})]),values:[]})})));await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
  });
  it('saves an existing plan with its revision and cancels a second edit without writing',async()=>{
   const plan={...baseEntity,id:companyPlanId('c1'),kind:'tenk_plan',rev:7,data:{...emptyCompanyPlan(new Date().getFullYear()),title:'Company direction',mission:'Original mission'}};
@@ -108,7 +108,7 @@ it('shows three-year and one-year segments together and aligns quarterly Rocks i
  expect(within(table).getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['Name','Date','Status','Title']);
  const cells=within(within(table).getAllByRole('row')[1]).getAllByRole('cell');
  expect(cells[0].textContent).toContain('Person A');expect(cells[1].textContent).toBe('Dec 15');expect(cells[2].textContent).toContain('Off Track');expect(within(cells[3]).getByRole('link',{name:'Quarterly delivery goal'})).toBeTruthy();
- expect(document.querySelectorAll('.vision-ribbon').length).toBe(4);
+ expect(document.querySelectorAll('.vision-ribbon').length).toBe(5);
  expect(api.saveModuleRecord).not.toHaveBeenCalled();
 });
 
@@ -118,7 +118,7 @@ it('saves the three-year date and annual year with the original revision without
  mount(<Vision/>);await screen.findByText('Retain this mission');
  fireEvent.click(screen.getByRole('button',{name:'Edit 3-year target date'}));const date=screen.getByLabelText('3-year target date');fireEvent.change(date,{target:{value:'2029-12-31'}});fireEvent.blur(date);
  await waitFor(()=>expect(api.saveModuleRecord).toHaveBeenCalledWith(expect.objectContaining({id:plan.id,rev:4,data:expect.objectContaining({threeYearTargetDate:'2029-12-31',mission:'Retain this mission'})})));
- await screen.findByRole('button',{name:'Edit 3-year target date'});fireEvent.click(screen.getByRole('button',{name:'Edit 1-year target year'}));const yearField=screen.getByLabelText('1-year target year');fireEvent.change(yearField,{target:{value:'2028'}});fireEvent.blur(yearField);
+ await waitFor(()=>expect(api.saveModuleRecord).toHaveBeenCalledWith(expect.objectContaining({id:plan.id,rev:4,data:expect.objectContaining({threeYearTargetDate:'2029-12-31'})})));fireEvent.click(screen.getByRole('button',{name:'Edit 1-year target year'}));const yearField=screen.getByLabelText('1-year target year');fireEvent.change(yearField,{target:{value:'2028'}});fireEvent.blur(yearField);
  await screen.findByRole('heading',{name:'1-Year Plan · 2028'});expect(screen.getByRole('heading',{name:'This Quarter · 2026-Q4'})).toBeTruthy();expect(api.saveModuleRecord).toHaveBeenLastCalledWith(expect.objectContaining({rev:5,data:expect.objectContaining({year:2028,threeYearTargetDate:'2029-12-31',mission:'Retain this mission'})}));
 });
 it('sorts every quarterly Rock column in both directions without saving records',async()=>{

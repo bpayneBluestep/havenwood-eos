@@ -31,8 +31,8 @@ function targetValue(label:string,raw:string):{unit:PlanTargetUnit;value:number|
  return {unit:label==='Margin'?'percent':'currency',value:Number(amount[1].replace(/,/g,''))*factor,currency:label==='Margin'?'':'USD',rawText:''}
 }
 function preparePlanEditor(data:PlanData):PlanData{
- const targets=data.targets.map(target=>({...target,horizon:target.horizon||'oneYear'}))
- const visionLines=data.threeYearVision.split(/\r?\n/),remaining:string[]=[]
+ const targets=(Array.isArray(data.targets)?data.targets:[]).map(target=>({...target,horizon:target.horizon||'oneYear'}))
+ const visionLines=(typeof data.threeYearVision==='string'?data.threeYearVision:'').split(/\r?\n/),remaining:string[]=[]
  for(const line of visionLines){
   const legacy=line.match(/^\s*(Revenue|Profit|Margin)\s*:\s*(.+?)\s*$/i)
   if(!legacy){remaining.push(line);continue}
