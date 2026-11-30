@@ -17,6 +17,7 @@ import CadenceBuilder, {recurrencePayload} from '../components/CadenceBuilder'
 import type {ItemRecurrence} from '../../../platform/itemRecurrence'
 import {recurrenceLabel} from '../../../platform/itemRecurrence'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
+import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 
 /*
  * A ranked list you can drag. Short-term is what the weekly L10 works through;
@@ -25,8 +26,10 @@ import {useVisiblePolling} from '../lib/useVisiblePolling'
  * IDS — Identify, Discuss, Solve — is a discipline, not a data structure. What
  * the software owes it is: an order, and a solve action whose output is a To-Do.
  */
-export default function Issues({embedded=false,headingLabel='Issues'}:{embedded?:boolean;headingLabel?:string}) {
-  const {company,team,me,nameOf,companies,meetingWorkflow}=useApp()
+export default function Issues({embedded=false,headingLabel='Issues',companyId}:{embedded?:boolean;headingLabel?:string;companyId?:string}) {
+  const {company,team,teams,me,nameOf,companies,meetingWorkflow}=useApp()
+  const targetCompanyId=companyId||company.id
+  const targetTeam=teams?.[targetCompanyId]||(targetCompanyId===company.id?team:[])
   const [sectionFilters,setSectionFilters]=useState<Record<string,{owner:string;team:string;sort:string}>>({permanent:{owner:'',team:'',sort:'manual'},new:{owner:'',team:'',sort:'manual'}})
   const [newPermanent,setNewPermanent]=useState(false)
   const [inlineId, setInlineId] = useState<string | null>(null)
@@ -42,16 +45,19 @@ export default function Issues({embedded=false,headingLabel='Issues'}:{embedded?
   const dragId = useRef<string | null>(null)
   const requestVersion=useRef(0)
   const [overId, setOverId] = useState<string | null>(null)
+  const sectionActive=useLiveSectionActive('ids')
+  const preloadInactive=useLiveSectionPreload()
+  const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
 
   const load = useCallback(async () => {
     const version=++requestVersion.current
     setErr(null)
-    try {const result=await getIssues(company.id, term, showSolved ? undefined : 'open');if(version===requestVersion.current)setRows(result.rows)}
+    try {const result=await getIssues(targetCompanyId, term, showSolved ? undefined : 'open');if(version===requestVersion.current)setRows(result.rows)}
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
-  }, [company.id, term, showSolved])
+  }, [targetCompanyId, term, showSolved])
 
-  useEffect(() => { setRows(null); if(!embedded)void load(); return()=>{++requestVersion.current} }, [load,embedded])
-  useVisiblePolling(load,10000,embedded&&!inlineId&&!editing&&!solving&&!linkFor)
+  useEffect(() => { if(!embedded){setRows(null);void load()}else if(preloadAtMount){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount])
+  useVisiblePolling(load,10000,embedded&&sectionActive&&!inlineId&&!editing&&!solving&&!linkFor)
 
   const onDrop = async (targetId: string, sort:string, sectionRows:Issue[]) => {
     const from = dragId.current
@@ -99,7 +105,7 @@ export default function Issues({embedded=false,headingLabel='Issues'}:{embedded?
               Archive solved ({solvedCount})
             </button>
           )}
-          <QuickCreateButtons companyId={company.id} onSaved={load}/>
+          <QuickCreateButtons companyId={targetCompanyId} onSaved={load}/>
         </div>
       </div>
 
@@ -166,10 +172,10 @@ export default function Issues({embedded=false,headingLabel='Issues'}:{embedded?
                 {sort === 'manual' && <span className="rowitem__grip" aria-hidden="true" title="Drag to reorder">⋮⋮</span>}
                 <div className="rowitem__owner"><Avatar name={ownerName(issue)} id={issue.ownerId} sm/><PersonName name={ownerName(issue)} id={issue.ownerId}/></div>
                 <time className="issue-date" dateTime={issue.createdDate || undefined} title="Created date">{issue.createdDate ? fmtDate(issue.createdDate) : '—'}</time>
-                <IssuePriority issue={issue} companyId={company.id} disabled={inlineId === issue.id} onSaved={load}/>
+                <IssuePriority issue={issue} companyId={targetCompanyId} disabled={inlineId === issue.id} onSaved={load}/>
 
                 <div className="rowitem__main">
-                  {inlineId === issue.id && !issue.readOnly ? <IssueInlineEditor issue={issue} companyId={company.id} team={team} onCancel={() => setInlineId(null)} onSaved={() => {setInlineId(null); load()}}/> : <>
+                  {inlineId === issue.id && !issue.readOnly ? <IssueInlineEditor issue={issue} companyId={targetCompanyId} team={targetTeam} onCancel={() => setInlineId(null)} onSaved={() => {setInlineId(null); load()}}/> : <>
                   <div className="rowitem__title">
                     {issue.readOnly ? issue.title : <button type="button" className="rowitem__title-link" aria-label={`Edit issue ${issue.title}`} onClick={() => setEditing(issue)}>{issue.title}</button>}<FollowupContext hideOwner item={issue}/>
                     {issue.recurrence && <span className="pill pill--muted" title={recurrenceLabel(issue.recurrence)}>{recurrenceLabel(issue.recurrence)}</span>}
@@ -216,7 +222,7 @@ export default function Issues({embedded=false,headingLabel='Issues'}:{embedded?
                           onClick={async () => {
                             close()
                             const nextTerm = issue.term === 'short' ? 'long' : 'short'
-                            try { await saveIssue({ companyId: company.id, id: issue.id, title: issue.title, term: nextTerm, rev: issue.rev }); load() }
+                            try { await saveIssue({ companyId: targetCompanyId, id: issue.id, title: issue.title, term: nextTerm, rev: issue.rev }); load() }
                             catch (e: any) { setErr(e.message) }
                           }}
                         >
@@ -250,8 +256,8 @@ export default function Issues({embedded=false,headingLabel='Issues'}:{embedded?
         <IssueModal
           initial={editing === 'new' ? null : editing}
           defaultPermanent={newPermanent}
-          companyId={company.id}
-          team={team}
+          companyId={targetCompanyId}
+          team={targetTeam}
           term={term}
           defaultOwnerId={me.id}
           onClose={() => setEditing(null)}

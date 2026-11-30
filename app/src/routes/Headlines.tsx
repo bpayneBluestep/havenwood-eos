@@ -12,6 +12,7 @@ import CadenceBuilder, {recurrencePayload} from '../components/CadenceBuilder'
 import type {ItemRecurrence} from '../../../platform/itemRecurrence'
 import AssignedTeamsField from '../components/AssignedTeamsField'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
+import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 
 /*
  * One or two sentences. Good news and personnel news — the things a team should
@@ -51,6 +52,9 @@ export default function Headlines({embedded=false,companyId}:{embedded?:boolean;
   const [permanentSort,setPermanentSort]=useState('newest')
   const [dropFor, setDropFor] = useState<Headline | null>(null)
   const requestVersion=useRef(0)
+  const sectionActive=useLiveSectionActive('headlines')
+  const preloadInactive=useLiveSectionPreload()
+  const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
 
   const load = useCallback(async () => {
     const version=++requestVersion.current
@@ -59,8 +63,8 @@ export default function Headlines({embedded=false,companyId}:{embedded?:boolean;
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
   }, [targetCompanyId, unreadOnly])
 
-  useEffect(() => { setRows(null); if(!embedded)void load(); return()=>{++requestVersion.current} }, [load,embedded])
-  useVisiblePolling(load,10000,embedded)
+  useEffect(() => { if(!embedded){setRows(null);void load()}else if(preloadAtMount){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount])
+  useVisiblePolling(load,10000,embedded&&sectionActive)
 
   const unread = rows ? rows.filter(r => !r.readDate) : []
   const ordered=(order:string)=>[...(rows||[])].sort((a,b)=>order === 'author' ? compareNames(a.createdByName, b.createdByName) : order === 'author-desc' ? compareNames(b.createdByName, a.createdByName) : compareDates(a.createdAt, b.createdAt, order === 'newest'))

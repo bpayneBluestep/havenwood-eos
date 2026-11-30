@@ -16,6 +16,7 @@ import {
 } from '../lib/ui'
 import { DropToIssueModal } from '../components/DropToIssue'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
+import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 import AssignedTeamsField from '../components/AssignedTeamsField'
 
 /*
@@ -40,6 +41,9 @@ export default function Rocks({embedded=false,companyId}:{embedded?:boolean;comp
   const [noteFor, setNoteFor] = useState<Rock | null>(null)
   const [carry, setCarry] = useState<Rock[] | null>(null)
   const requestVersion=useRef(0)
+  const sectionActive=useLiveSectionActive('rocks')
+  const preloadInactive=useLiveSectionPreload()
+  const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
 
   const load = useCallback(async () => {
     const version=++requestVersion.current
@@ -55,8 +59,8 @@ export default function Rocks({embedded=false,companyId}:{embedded?:boolean;comp
     } catch(e) {if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
   }, [targetCompanyId, view, scope])
 
-  useEffect(() => { setRows(null); setBoard(null); if(!embedded)void load(); return()=>{++requestVersion.current} }, [load,embedded])
-  useVisiblePolling(load,10000,embedded)
+  useEffect(() => { if(!embedded){setRows(null);setBoard(null);void load()}else if(preloadAtMount){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount])
+  useVisiblePolling(load,10000,embedded&&sectionActive)
 
   const quarter = company.periods.quarter
   const displayRows = rows?.map(rock => ({...rock, status: rockStatus(rock, today)}))

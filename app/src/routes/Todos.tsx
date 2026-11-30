@@ -16,6 +16,7 @@ import CadenceBuilder, {recurrencePayload} from '../components/CadenceBuilder'
 import type {ItemRecurrence} from '../../../platform/itemRecurrence'
 import {recurrenceLabel} from '../../../platform/itemRecurrence'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
+import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 import AssignedTeamsField from '../components/AssignedTeamsField'
 
 /*
@@ -41,6 +42,9 @@ export default function Todos({embedded=false,companyId}:{embedded?:boolean;comp
   const [err, setErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<Todo | 'new' | null>(null)
   const [dropFor, setDropFor] = useState<Todo | null>(null)
+  const sectionActive=useLiveSectionActive('todos')
+  const preloadInactive=useLiveSectionPreload()
+  const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
 
   const load = useCallback(async () => {
     const version=++requestVersion.current
@@ -50,8 +54,8 @@ export default function Todos({embedded=false,companyId}:{embedded?:boolean;comp
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
   }, [targetCompanyId, mine, showDone,trackRange,embedded])
 
-  useEffect(() => { setRows(null); setTrackRecord(null); if(!embedded)void load(); return()=>{++requestVersion.current} }, [load,embedded])
-  useVisiblePolling(load,10000,embedded)
+  useEffect(() => { if(!embedded){setRows(null);setTrackRecord(null);void load()}else if(preloadAtMount){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount])
+  useVisiblePolling(load,10000,embedded&&sectionActive)
 
   const toggle = async (t: Todo) => {
     const next = t.status === 'done' ? 'open' : 'done'

@@ -13,29 +13,30 @@ import {
 } from '../lib/ui'
 import { DropToIssueModal, LinkedTodoModal } from '../components/DropToIssue'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
+import LiveSectionContext, { useLiveSectionContext } from '../meetings/LiveSectionContext'
 
 /* Team review data supports the lobby and the active live section. */
 const ActiveReviewSection = createContext<{id:string;label?:string;number?:number} | undefined>(undefined)
 const reviewSections = ['segue','scorecard','rocks','headlines','todos','ids','conclude']
 
-export default function L10({embedded=false,section,sectionLabel,sectionNumber,companyId}:{embedded?:boolean;section?:string;sectionLabel?:string;sectionNumber?:number;companyId?:string}) {
+export default function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollActive=true}:{embedded?:boolean;section?:string;sectionLabel?:string;sectionNumber?:number;companyId?:string;pollActive?:boolean}) {
   const { company, companies, nameOf } = useApp()
   const [data, setData] = useState<L10Data | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ kind: string; id: string; label: string; title: string } | null>(null)
   const [linkFor, setLinkFor] = useState<Issue | null>(null)
   const requestVersion=useRef(0)
+  const liveSectionContext=useLiveSectionContext()
 
   const load = useCallback(async () => {
     const version=++requestVersion.current
     setErr(null)
-    if(section==='vision')return
     try {const result=await getL10(companyId || company.id);if(version===requestVersion.current)setData(result)}
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
-  }, [company.id,companyId,section])
+  }, [company.id,companyId])
 
-  useEffect(() => { setData(null); if(!embedded)void load(); return()=>{++requestVersion.current} }, [load,embedded])
-  useVisiblePolling(load,10000,embedded&&section!=='vision')
+  useEffect(() => { if(!embedded){setData(null);void load()} return()=>{++requestVersion.current} }, [load,embedded])
+  useVisiblePolling(load,10000,embedded&&section!=='vision'&&pollActive)
 
   if(section==='vision'){
     const selectedTeam=companies?.find(team=>team.id===(companyId||company.id))||company
@@ -63,7 +64,7 @@ export default function L10({embedded=false,section,sectionLabel,sectionNumber,c
 
       {data && (
         <>
-          <ActiveReviewSection.Provider value={section ? {id:section,label:sectionLabel,number:sectionNumber} : undefined}><section aria-label={section ? 'Current meeting section' : 'Team scorecard and review lists'}>{!section && <h2>Team scorecard and review lists</h2>}
+          <LiveSectionContext.Provider value={liveSectionContext ? {...liveSectionContext,section:section||liveSectionContext.section} : null}><ActiveReviewSection.Provider value={section ? {id:section,label:sectionLabel,number:sectionNumber} : undefined}><section aria-label={section ? 'Current meeting section' : 'Team scorecard and review lists'}>{!section && <h2>Team scorecard and review lists</h2>}
           <Section n={1} item={data.agenda[0]}>
             <div className="card__body">
               <p className="muted" style={{ margin: 0 }}>
@@ -150,7 +151,7 @@ export default function L10({embedded=false,section,sectionLabel,sectionNumber,c
               </div>
             </div>
           </Section>
-          </section></ActiveReviewSection.Provider>
+          </section></ActiveReviewSection.Provider></LiveSectionContext.Provider>
         </>
       )}
 
@@ -185,10 +186,11 @@ function Section({
   children: React.ReactNode
 }) {
   const active = useContext(ActiveReviewSection)
-  if (!item || (active && reviewSections[n-1] !== active.id)) return null
+  if (!item) return null
+  const visible=!active||reviewSections[n-1]===active.id
   const label = active ? (active.label || {todos:'Action Items',ids:'Issues',conclude:'Conclusion'}[active.id] || item.label) : item.label
   return (
-    <div className="card">
+    <div className="card" hidden={!visible}>
       <div className="card__head">
         <div className="l10sec">
           <span className="l10sec__n" aria-hidden="true">{active ? (active.number || ['segue','headlines','todos','scorecard','ids','conclude'].indexOf(active.id)+1) : n}</span>

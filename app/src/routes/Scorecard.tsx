@@ -1,7 +1,7 @@
 import {weekSundayLabel} from '../lib/periodLabels'
 import {validateSourceUrl, assignedTeams, compareMeasurables, orderMeasurables} from '../../../platform/scorecardModel'
 import {newestPeriods} from '../lib/listModel'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getScorecard, saveMeasurable, setScore, archiveMeasurable, saveScorecardSections } from '../api'
 import type { Measurable, Scorecard as SC, Cell } from '../api'
 import { useApp } from '../state'
@@ -10,6 +10,8 @@ import {
   cellClass, cellMark, fmtGoal, fmtValue, shortPeriod,
 } from '../lib/ui'
 import { DropToIssueModal } from '../components/DropToIssue'
+import {useVisiblePolling} from '../lib/useVisiblePolling'
+import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 
 /*
  * The scorecard is a GRID, not cards: rows are measurables, columns are the last
@@ -32,6 +34,9 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId}:{em
   const [sectionsOpen, setSectionsOpen] = useState(false)
   const [sectionFocus,setSectionFocus]=useState<string | undefined>()
   const [dropFor, setDropFor] = useState<Measurable | null>(null)
+  const sectionActive=useLiveSectionActive('scorecard')
+  const preloadInactive=useLiveSectionPreload()
+  const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
 
   const load = useCallback(() => {
     setErr(null)
@@ -40,7 +45,8 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId}:{em
       .catch(e => setErr(e.message))
   }, [targetCompanyId, cadence])
 
-  useEffect(() => { setSc(null); load() }, [load])
+  useEffect(() => { if(!embedded){setSc(null);load()}else if(preloadAtMount)load() }, [load,embedded,preloadAtMount])
+  useVisiblePolling(load,10000,embedded&&sectionActive)
 
   const periods = newestPeriods(sc?.periods || [])
   const cadences = company.settings.scorecardCadences?.length ? company.settings.scorecardCadences : ['weekly']
