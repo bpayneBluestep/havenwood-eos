@@ -9,7 +9,7 @@ import L10 from '../routes/L10'
 import Issues from '../routes/Issues'
 import TangentFireworks from './TangentFireworks'
 import {Modal,PersonName} from '../lib/ui'
-import {useCallback,useEffect,useRef,useState} from 'react'
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {getLiveSessions,liveSessionAction,getMeetingTypes,sendMeetingPresence} from '../api'
 import {useApp} from '../state'
 import {clockText} from './model'
@@ -18,6 +18,7 @@ import type {LiveSessionView} from '../../../platform/liveSessionModel'
 import {defaultMeetingTypes} from '../../../platform/meetingTypes'
 import type {MeetingType} from '../../../platform/meetingTypes'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
+import {reconcileSessions} from './sessionSnapshot'
 import './live.css'
 function MeetingControlIcon({kind}:{kind:'pause'|'play'|'back'|'next'}) {
  return <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">{kind==='pause'?<><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></>:kind==='play'?<path d="M7 4v16l13-8z"/>:kind==='back'?<><rect x="4" y="4" width="3" height="16" rx="1"/><path d="M20 4v16L8 12z"/></>:<><path d="M4 4v16l12-8z"/><rect x="17" y="4" width="3" height="16" rx="1"/></>}</svg>
@@ -37,7 +38,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,fi
  const [tangentAlert,setTangentAlert]=useState<{id:string;name:string}|null>(null)
  const tangentSeen=useRef<{sessionId:string;ids:Set<string>}>({sessionId:'',ids:new Set()})
  const offset=useRef(0),writing=useRef(false),reading=useRef(false),version=useRef(0),mounted=useRef(true)
- const readSessions=useCallback(async()=>{if(!liveMeetings||writing.current||reading.current)return;reading.current=true;const ticket=++version.current;try{const result=await getLiveSessions({companyId,meetingId,date});if(mounted.current&&!writing.current&&ticket===version.current){setSessions(result.sessions);setTeamBusy(!!result.teamBusy||result.sessions.some(session=>session.status!=='ended'));offset.current=result.serverNow-Date.now()}}catch(error){if(mounted.current)setError((error as Error).message)}finally{reading.current=false}},[companyId,meetingId,date,liveMeetings])
+ const readSessions=useCallback(async()=>{if(!liveMeetings||writing.current||reading.current)return;reading.current=true;const ticket=++version.current;try{const result=await getLiveSessions({companyId,meetingId,date});if(mounted.current&&!writing.current&&ticket===version.current){setSessions(current=>reconcileSessions(current,result.sessions));setTeamBusy(!!result.teamBusy||result.sessions.some(session=>session.status!=='ended'));offset.current=result.serverNow-Date.now()}}catch(error){if(mounted.current)setError((error as Error).message)}finally{reading.current=false}},[companyId,meetingId,date,liveMeetings])
  useEffect(()=>{if(!liveMeetings)return;mounted.current=true;setSessions([]);setSelected(null);setError('');++version.current;void readSessions();return()=>{mounted.current=false;++version.current}},[companyId,meetingId,date,liveMeetings,readSessions])
  useVisiblePolling(readSessions,3000,liveMeetings)
  async function act(command:string,session?:LiveSessionView,extra:Record<string,unknown>={}){
@@ -99,6 +100,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,fi
  const sidebar=document.getElementById('live-meeting-sidebar')
  const roster=teams?.[companyId]||(company?.id===companyId?team:[])||[]
  const agendaView=session && <LiveMeetingAgenda session={session} agenda={agenda} reviewIndex={reviewIndex} busy={busy} serverOffset={offset.current} onSelect={index=>session.canControl?void act('select',session,{index}):setViewedIndex(index)}/>
+ const sectionContext=useMemo(()=>({section:currentKind,preloadInactive:!meetingId||!!session?.teamContent}),[currentKind,meetingId,session?.teamContent])
 
  return <section className={"live-meetings"+(session?" live-meetings--active":"")} aria-label="Live meetings"><div className="live-meeting-layout"><div className={"card card__body"+(!session?" meeting-lobby":"")}>{!session&&<><div className="meeting-lobby__heading"><div className="meeting-lobby__intro"><span className="meeting-lobby__symbol" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M16 10l5-3v10l-5-3"/><rect x="3" y="6" width="13" height="12" rx="3"/></svg></span><div><h2>Live meetings</h2></div></div></div><div className="meeting-lobby__setup">{!meetingId&&multiCompany&&<label>Team<TeamSelector /></label>}<label>Meeting type<select aria-label="Meeting type" className="select" value={meetingTypeId} disabled={busy||teamBusy} onChange={event=>setMeetingTypeId(event.target.value)}>{types.map(type=><option key={type.id} value={type.id}>{type.name}</option>)}</select></label><button className="btn btn--primary" disabled={busy||!me.id||teamBusy||!types.some(type=>type.id===meetingTypeId)} onClick={()=>void act('start',undefined,{meetingTypeId})}>Start a meeting</button><button className="btn btn--primary" aria-pressed={showRecaps} onClick={()=>setShowRecaps(value=>!value)}>{showRecaps?'Hide past meetings':'Past meetings'}</button></div></>}{error&&<p role="alert" className="overdue">{error}</p>}
  {!session?<div className="rows">{teamBusy&&!sessions.some(row=>row.status!=='ended')&&<p className="muted">This team already has a live meeting in progress. Open it from Meetings, or wait for it to end.</p>}{listed.length===0?(showRecaps?<p className="meeting-lobby__empty">No past meetings for this team.</p>:null):listed.map(row=><div className="rowitem" key={row.id}><div className="rowitem__main"><div className="rowitem__title">{row.title} <span className="pill pill--muted">{row.status==='ended'?'Ended':row.status==='paused'?'Paused':'Live'}</span></div><div className="rowitem__meta"><PersonName name={row.hostName} id={row.hostId}/> · {new Date(row.startedAt).toLocaleString()} · {row.participants.length} joined</div></div><button className="btn" disabled={busy} onClick={()=>row.joined||row.status==='ended'?setSelected(row.id):void act('join',row)}>{row.status==='ended'?'View recap':row.joined?'Open meeting':'Join meeting'}</button></div>)}</div>:<>
@@ -117,7 +119,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,fi
  {tangentAlert&&<TangentFireworks key={'fireworks-'+tangentAlert.id}/>}
  {tangentAlert&&<div key={'alert-'+tangentAlert.id} className="live-meeting__alert" role="alert" aria-live="assertive"><strong>Tangent called.</strong><PersonName name={tangentAlert.name}/><button className="btn btn--sm" aria-label="Dismiss tangent alert" onClick={()=>setTangentAlert(null)}>Dismiss</button></div>}
  {sidebar?createPortal(<><LiveMeetingAttendees session={session} roster={roster} serverOffset={offset.current} unavailable={presenceUnavailable}/>{agendaView}</>,sidebar):<><LiveMeetingAttendees session={session} roster={roster} serverOffset={offset.current} unavailable={presenceUnavailable}/>{agendaView}</>}
- <LiveSectionContext.Provider value={{section:currentKind,preloadInactive:!meetingId||!!session.teamContent}}><div className="live-meeting__content">
+ <LiveSectionContext.Provider value={sectionContext}><div className="live-meeting__content">
  {session.supersededBy&&<p className="muted">This earlier session was superseded. Its recorded history is retained.</p>}
  {active?.prompt&&currentKind!=='notes'&&<p className="live-meeting__prompt">{active.prompt}</p>}
  {currentKind==='notes'&&<div className="card card__body"><h2>{currentLabel}</h2><p className="muted">{active?.prompt || 'Use this time for the discussion.'}</p></div>}

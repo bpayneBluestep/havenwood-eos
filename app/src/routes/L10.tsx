@@ -4,7 +4,7 @@ import Rocks from './Rocks'
 import Todos from './Todos'
 import Headlines from './Headlines'
 import FollowupContext from '../meetings/FollowupContext'
-import { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, memo, useContext, useCallback, useEffect, useRef, useState } from 'react'
 import { getL10 } from '../api'
 import type { L10 as L10Data, Issue } from '../api'
 import { useApp } from '../state'
@@ -19,7 +19,7 @@ import LiveSectionContext, { useLiveSectionContext } from '../meetings/LiveSecti
 const ActiveReviewSection = createContext<{id:string;label?:string;number?:number} | undefined>(undefined)
 const reviewSections = ['segue','scorecard','rocks','headlines','todos','ids','conclude']
 
-export default function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollActive=true}:{embedded?:boolean;section?:string;sectionLabel?:string;sectionNumber?:number;companyId?:string;pollActive?:boolean}) {
+function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollActive=true}:{embedded?:boolean;section?:string;sectionLabel?:string;sectionNumber?:number;companyId?:string;pollActive?:boolean}) {
   const { company, companies, nameOf } = useApp()
   const [data, setData] = useState<L10Data | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -175,6 +175,8 @@ export default function L10({embedded=false,section,sectionLabel,sectionNumber,c
     </div>
   )
 }
+
+export default memo(L10)
 
 function Section({
   n, item, count, right, children,

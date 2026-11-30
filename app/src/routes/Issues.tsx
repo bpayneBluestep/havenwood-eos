@@ -4,7 +4,7 @@ import QuickCreateButtons from '../components/QuickCreateButtons'
 import IssueTeamPicker from '../components/IssueTeamPicker'
 import {compareNames, compareDates, priorityLabel, priorityLabels} from '../lib/listModel'
 import FollowupContext from '../meetings/FollowupContext'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { getIssues, saveIssue, rankIssues, solveIssue, archiveIssues } from '../api'
 import type { Issue } from '../api'
 import { useApp } from '../state'
@@ -26,7 +26,7 @@ import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectio
  * IDS — Identify, Discuss, Solve — is a discipline, not a data structure. What
  * the software owes it is: an order, and a solve action whose output is a To-Do.
  */
-export default function Issues({embedded=false,headingLabel='Issues',companyId}:{embedded?:boolean;headingLabel?:string;companyId?:string}) {
+function Issues({embedded=false,headingLabel='Issues',companyId}:{embedded?:boolean;headingLabel?:string;companyId?:string}) {
   const {company,team,teams,me,nameOf,companies,meetingWorkflow}=useApp()
   const targetCompanyId=companyId||company.id
   const targetTeam=teams?.[targetCompanyId]||(targetCompanyId===company.id?team:[])
@@ -280,6 +280,8 @@ export default function Issues({embedded=false,headingLabel='Issues',companyId}:
     </div>
   )
 }
+
+export default memo(Issues)
 
 export function IssuePriority({issue, companyId, disabled, onSaved}: {issue: Issue; companyId: string; disabled?: boolean; onSaved: () => void}) {
   const [value, setValue] = useState(issue.priority === null ? '' : String(issue.priority))
