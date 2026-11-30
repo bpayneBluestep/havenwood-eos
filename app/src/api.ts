@@ -152,7 +152,7 @@ export interface Me { id: string; userId: string; name: string; email: string; u
 export interface Bootstrap {
   branding?:{logo:string;rev:number}
   memberProfiles?:Record<string,import('../../platform/memberProfile').MemberProfile>
-  capabilities?: {meetingWorkflow?:number;milestoneWorkflow?:number;scorecardEditing?:number;issueTeamMapping?:number;liveMeetings?:number;memberProfiles?:number;companyModules?:number;notifyTest?:number}
+  capabilities?: {meetingWorkflow?:number;milestoneWorkflow?:number;scorecardEditing?:number;issueTeamMapping?:number;itemTeamMapping?:number;liveMeetings?:number;memberProfiles?:number;companyModules?:number;notifyTest?:number}
   me: Me
   companies: CompanyBrief[]
   /** Roster of the default company. Prefer `teams[companyId]`. */
@@ -221,6 +221,8 @@ export interface Milestone {
 export interface RockNote { id: string; at: string; byId: string; byName: string; body: string }
 
 export interface Rock {
+  assignedTeamIds?: string[]
+  displayQuarterKey?: string
   meetingSource?: MeetingSource
   sharedFrom?: MeetingDisclosure
   sharedTeamIds?: string[]
@@ -289,6 +291,7 @@ export interface Issue {
 }
 
 export interface Todo {
+  assignedTeamIds?: string[]
   companyId?: string
   recurrence?: import('../../platform/itemRecurrence').ItemRecurrence | null
   meetingSource?: MeetingSource
@@ -313,9 +316,13 @@ export interface Todo {
   origin?: Origin
   rev: number
   companyName?: string
+  sourceCompanyId?: string
+  sourceCompanyName?: string
+  mappedToSelected?: boolean
 }
 
 export interface Headline {
+  assignedTeamIds?: string[]
   details?: string
   permanent?: boolean
   recurrence?: import('../../platform/itemRecurrence').ItemRecurrence | null
@@ -339,7 +346,17 @@ export interface Headline {
   createdByName: string
   createdAt: string
   rev: number
+  companyId?: string
+  companyName?: string
+  sourceCompanyId?: string
+  sourceCompanyName?: string
+  mappedToSelected?: boolean
 }
+
+export type ItemTeamAssignmentFields = { assignedTeamIds?: string[] }
+export type SaveRockFields = Record<string, unknown> & ItemTeamAssignmentFields
+export type SaveTodoFields = Record<string, unknown> & ItemTeamAssignmentFields
+export type SaveHeadlineFields = Record<string, unknown> & ItemTeamAssignmentFields
 
 export interface AgendaItem { key: string; label: string; minutes: number }
 
@@ -412,7 +429,7 @@ export const getRocksBoard = (
 export const setRockRollUp = (id: string, rollUp: boolean, rev: number): Promise<Rock> =>
   post('setRockRollUp', { id, rollUp, rev })
 
-export const saveRock = (fields: Record<string, unknown>): Promise<Rock> => post('saveRock', fields)
+export const saveRock = (fields: SaveRockFields): Promise<Rock> => post('saveRock', fields)
 
 export const setRockStatus = (id: string, status: string, rev: number): Promise<Rock> =>
   post('setRockStatus', { id, status, rev })
@@ -443,7 +460,7 @@ export const dropToIssue = (fields: { companyId: string; title: string; origin?:
 export const getTodos = (companyId: string, mine = false, status?: string, trackRecordRange:import('../../platform/todoTrackRecord').TrackRecordRange='3m',meetingReview=false): Promise<{ rows: Todo[]; trackRecord?:{asOf:string;rows:import('../../platform/todoTrackRecord').TrackRecordRow[]} }> =>
   get('todos', { companyId, mine, status, trackRecordRange,meetingReview })
 
-export const saveTodo = (fields: Record<string, unknown>): Promise<Todo> => post('saveTodo', fields)
+export const saveTodo = (fields: SaveTodoFields): Promise<Todo> => post('saveTodo', fields)
 
 export const setTodoStatus = (id: string, status: string, rev: number): Promise<Todo> =>
   post('setTodoStatus', { id, status, rev })
@@ -527,7 +544,7 @@ export const getHeadlines = (companyId: string, unreadOnly = false): Promise<{ r
 export const getHeadlineCascadeTeams=():Promise<{rows:{id:string;name:string}[]} >=>get('headlineCascadeTeams')
 export const cascadeHeadline=(id:string,targetTeamId:string):Promise<Headline>=>post('cascadeHeadline',{id,targetTeamId})
 
-export const saveHeadline = (fields: Record<string, unknown>): Promise<Headline> => post('saveHeadline', fields)
+export const saveHeadline = (fields: SaveHeadlineFields): Promise<Headline> => post('saveHeadline', fields)
 
 export const markHeadlineRead = (ids: string[], unread = false): Promise<{ marked: number }> =>
   post('markHeadlineRead', { ids, unread })
@@ -742,13 +759,16 @@ export const liveSessionAction = (fields:Record<string,unknown>):Promise<import(
 export const getMeetingTypes=(companyId:string):Promise<import('../../platform/meetingTypes').MeetingTypeCatalog>=>get('meetingTypes',{companyId})
 export const adminMeetingTypes=(teamId:string):Promise<import('../../platform/meetingTypes').MeetingTypeCatalog>=>get('adminMeetingTypes',{teamId})
 export const adminSaveMeetingTypes=(teamId:string,catalog:import('../../platform/meetingTypes').MeetingTypeCatalog):Promise<import('../../platform/meetingTypes').MeetingTypeCatalog>=>post('adminSaveMeetingTypes',{teamId,...catalog})
+export interface OrganizationMeetingTemplatesReply {rev:number;templateRev:number;types:import('../../platform/meetingTypes').MeetingType[];defaults:import('../../platform/meetingTypes').MeetingTemplateAssignments}
+export const organizationMeetingTemplates=():Promise<OrganizationMeetingTemplatesReply>=>get('organizationMeetingTemplates',{})
+export const saveOrganizationMeetingTemplates=(settings:OrganizationMeetingTemplatesReply):Promise<OrganizationMeetingTemplatesReply>=>post('saveOrganizationMeetingTemplates',{...settings})
 
 export interface LiveMeetingListing {companyId:string;companyName:string;sessionId:string;title:string;meetingId:string;date:string;joined:boolean}
 export const getLiveMeetingDirectory=():Promise<{rows:LiveMeetingListing[]}>=>get('liveMeetingDirectory',{})
 
 export interface MemberProfileReply {personId:string;fullName:string;profile:import('../../platform/memberProfile').MemberProfile}
 export const getMemberProfile=(personId?:string):Promise<MemberProfileReply>=>get(personId?'adminMemberProfile':'myProfile',personId?{personId}:{})
-export const saveMemberProfile=(profile:{preferredName:string;photo:string;rev:number},personId?:string):Promise<MemberProfileReply>=>post(personId?'adminSaveMemberProfile':'saveMyProfile',{...profile,...(personId?{personId}:{})})
+export const saveMemberProfile=(profile:{preferredName:string;photo:string;initials?:string;rev:number},personId?:string):Promise<MemberProfileReply>=>post(personId?'adminSaveMemberProfile':'saveMyProfile',{...profile,...(personId?{personId}:{})})
 
 
 // Additive foundation. Domain pages remain gated until their own task is complete.

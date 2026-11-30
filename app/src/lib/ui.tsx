@@ -101,7 +101,7 @@ export function Avatar({ name, id, sm }: { name?: string; id?: string; sm?: bool
   const member=useMemberDisplay(id,name),label=firstLast({name:member.fullName})
   const [failed,setFailed]=useState('')
   if(!label)return <span className={'avatar avatar--none'+(sm?' avatar--sm':'')} title="No owner" aria-label="No owner">–</span>
-  return <span className={'avatar'+(sm?' avatar--sm':'')} style={{background:avatarColor(id||label),overflow:'hidden'}} title={label} aria-label={label}>{member.photo&&failed!==member.photo?<img src={member.photo} alt="" style={{width:'100%',height:'100%',objectFit:'cover',display:'block'}} onError={()=>setFailed(member.photo)}/>:initials(name||member.fullName)}</span>
+  return <span className={'avatar'+(sm?' avatar--sm':'')} style={{background:avatarColor(id||label),overflow:'hidden'}} title={label} aria-label={label}>{member.photo&&failed!==member.photo?<img src={member.photo} alt="" style={{width:'100%',height:'100%',objectFit:'cover',display:'block'}} onError={()=>setFailed(member.photo)}/>:member.initials||initials(name||member.fullName)}</span>
 }
 export function Owner({ name, id, hideName }: { name?: string; id?: string; hideName?: boolean }) {
   return <span className="owner"><Avatar name={name} id={id} sm/>{!hideName&&<span className="owner__name"><PersonName name={name} id={id}/></span>}</span>

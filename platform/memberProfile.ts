@@ -1,4 +1,4 @@
-export interface MemberProfile {preferredName:string;photo:string;rev:number;updatedAt?:string}
+export interface MemberProfile {preferredName:string;photo:string;initials?:string;rev:number;updatedAt?:string}
 export const MAX_PROFILE_PHOTO_LENGTH=131072
 export function profileTarget(actorId:string,isAdmin:boolean,requested:unknown,adminAction:boolean):string {
  if(!actorId)throw new Error('A staff account is required.')
@@ -31,15 +31,27 @@ export function validateProfilePhoto(photo:unknown):string {
  if(!dimensions||!scan)throw new Error('The photo has no valid JPEG frame and scan.')
  return photo
 }
-export function validateMemberProfile(value:unknown):Pick<MemberProfile,'preferredName'|'photo'> {
+export function validateProfileInitials(value:unknown):string {
+ if(value===undefined||value==='')return ''
+ if(typeof value!=='string')throw new Error('Use 1 to 4 letters for initials, or leave the field blank.')
+ const trimmed=value.trim()
+ if(trimmed==='' )return ''
+ if(!/^[A-Za-z\u00c0-\u024f]{1,4}$/.test(trimmed))throw new Error('Use 1 to 4 letters for initials, or leave the field blank.')
+ const normalized=trimmed.toUpperCase()
+ if(normalized.length>4)throw new Error('Use 1 to 4 letters for initials, or leave the field blank.')
+ return normalized
+}
+export function validateMemberProfile(value:unknown):Pick<MemberProfile,'preferredName'|'photo'|'initials'> {
  if(!value||typeof value!=='object')throw new Error('A profile is required.')
  const profile=value as Partial<MemberProfile>
  if(typeof profile.preferredName!=='string'||profile.preferredName.length>80||/[\u0000-\u001f\u007f<>]/.test(profile.preferredName))throw new Error('Use a preferred name of 80 characters or fewer.')
- return {preferredName:profile.preferredName.trim(),photo:validateProfilePhoto(profile.photo)}
+ return {preferredName:profile.preferredName.trim(),photo:validateProfilePhoto(profile.photo),initials:validateProfileInitials(profile.initials)}
 }
 export function saveMemberProfile(current:MemberProfile|undefined,input:unknown,expectedRev:unknown,updatedAt:string):MemberProfile {
  if(typeof expectedRev!=='number'||!Number.isInteger(expectedRev)||expectedRev!==(current?.rev||0))throw new Error('This profile changed. Reload before saving.')
- return {...validateMemberProfile(input),rev:(current?.rev||0)+1,updatedAt}
+ const profile=validateMemberProfile(input)
+ if(!input||typeof input!=='object'||(input as Partial<MemberProfile>).initials===undefined)profile.initials=current?.initials||''
+ return {...profile,rev:(current?.rev||0)+1,updatedAt}
 }
 export function profileFirstName(fullName:string,preferredName=''):string {
  if(preferredName.trim())return preferredName.trim().split(/\s+/)[0]

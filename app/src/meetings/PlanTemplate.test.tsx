@@ -6,7 +6,7 @@ vi.mock('./useAgendaAutosave',()=>({useAgendaAutosave:()=>({catalog:{rev:1,types
 import MeetingTypesAdmin from './MeetingTypesAdmin'
 afterEach(cleanup)
 it('offers Vision & Plan as an explicit content choice while retaining the current default',()=>{
- render(<MeetingTypesAdmin teams={[{id:'team-a',name:'Team A'}]}/>);
+ render(<MeetingTypesAdmin/>);
  const select=screen.getByLabelText('Section 1 content') as HTMLSelectElement;
  expect([...select.options].find(option=>option.value==='vision')?.textContent).toBe('Vision & Plan');
  expect(select.value).toBe('segue');

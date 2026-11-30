@@ -23,7 +23,7 @@ Commit the build output and push to `main`. The BlueStep GitSite
 
 Rocks with milestones calculate status from dates and completion. All complete means Done. An incomplete milestone due before today means Off Track. Other Rocks with milestones are On Track. Rocks without milestones retain manual status. The Rocks list recalculates when the date changes. Milestone due dates have inline Save and Cancel controls and retain failed edits for correction.
 
-Issues show full owner names on the left, optional owner/date sorting, saved importance from 1 (lowest) to 5 (highest), and collapsed details. Drag reordering is available in manual order only. To-Dos support owner/date sorting and an Overdue filter that combines with Team or Mine. Titles open the Notes editor. Read-only To-Dos open a locked detail view. Headlines support author/date sorting and show full note text in a detail dialog. Headline rows with a source URL show an Open Link button.
+Issues show full owner names on the left, optional owner/date sorting, saved importance from 1 (lowest) to 5 (highest), and collapsed details. Drag reordering is available in manual order only. To-Dos support owner/date sorting and an Overdue filter that combines with Team or Mine. Titles open the Notes editor. Read-only To-Dos open a locked detail view. Headlines support author/date sorting and show full note text in a detail dialog. Headline rows with a source URL show an Open Link button. Members can set custom avatar initials in My Profile; blank initials use the name-based default throughout TenK.
 
 Scorecard periods run newest first. Cells match headings by period key. Shared action menus render in a portal outside scroll containers, support Escape and arrow keys, and remain within the viewport.
 
@@ -55,6 +55,14 @@ New mappings must belong to the caller's accessible teams. Existing mappings out
 
 Linked To-Dos for public issues are created on the selected mapped team. Private issue actions retain their meeting context. The endpoint advertises `issueTeamMapping: 1`. The pure policy helper `platform/issueModel.ts` must match `scripts/issueModel.ts` in the endpoint. Publish the endpoint before this frontend build.
 
+## Cross-team item visibility
+
+The create and edit forms for Rocks, Action Items and Headlines include a display-team assignment. New items default to the selected team. Users can add teams in their accessible team list, and at least one team must remain selected. The assignment controls do not move the source record or grant edit rights. Issues keep their existing team mapping control. Scorecard measurable assignments continue to share one definition and score series.
+
+The endpoint stores `assignedTeamIds` in the existing item JSON. Records without this list use their source team as the legacy default. The selected team views one copy of the canonical item. A user who can view a mapped item but does not have source-team edit access sees read-only controls. Private meeting Headlines and Issues, personal Action Items and private meeting Action Items are excluded from cross-team display. Publish the Traction Maestro endpoint before this SPA so the API advertises `itemTeamMapping` and accepts the assignment data.
+
+Manual release checklist (not run against live records during this implementation): create an item in one team and assign a second accessible team; confirm both teams show one item; change its state and confirm both views update; confirm an inaccessible team assignment is rejected; confirm a mapped viewer without source edit access cannot change it; confirm private meeting items remain private. For Rocks, confirm milestones remain under one Rock. For Scorecard, confirm both teams use one score series.
+
 ## Item recurrence
 
 Create/edit dialogs for action items, issues, and headlines include a cadence builder (weekly, every 2 weeks, monthly, or custom weekdays). The schedule is stored as optional `recurrence` on each item's `dataJSON`. Completing a recurring action item archives that instance and creates the next open todo for the following due date. Pure helpers live in `platform/itemRecurrence.ts` (keep identical to `scripts/itemRecurrence.ts`). See `docs/item-recurrence.md`. Publish Traction `completeTodo` when ready; the SPA falls back to existing save/status actions until then.
@@ -72,3 +80,5 @@ Use the Light/Dark button in the top bar to change the color theme. TenK follows
 The server stores each session and each participant separately in existing EOS Meetings rows. Participant joins/ratings do not rewrite the shared timer record. Repeated participant rows are collapsed by user identity and update time. Internal rows are excluded from scheduled meeting APIs. The pure helper `platform/liveSessionModel.ts` must match `scripts/liveSessionModel.ts`. The older meeting-workflow patch remains an unused review artifact; it was not applied for these controls.
 
 Milestone date edits now save automatically after a short typing delay or when the field loses focus. Save and Cancel buttons are removed from this shared editor. Failed edits remain visible with an error. The Action Items page uses reversible Date and Name sorting buttons, and its titles use regular weight. My 90 is labeled My Dashboard.
+
+Vision & Plan shows Mission, Core Values, and BHAG before the 3-Year Plan. Plan editors store Revenue, Profit, Margin, and custom targets with an explicit one-year or three-year horizon. Existing Revenue, Profit, and Margin lines in the three-year vision move into three-year targets when the plan is saved. Older targets without a horizon remain one-year targets.

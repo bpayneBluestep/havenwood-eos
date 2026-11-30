@@ -10,6 +10,7 @@ import { Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, OwnerPicker,fmt
 import { DropToIssueModal } from '../components/DropToIssue'
 import CadenceBuilder, {recurrencePayload} from '../components/CadenceBuilder'
 import type {ItemRecurrence} from '../../../platform/itemRecurrence'
+import AssignedTeamsField from '../components/AssignedTeamsField'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 
 /*
@@ -159,12 +160,13 @@ export default function Headlines({embedded=false,companyId}:{embedded?:boolean;
 export function HeadlineForm({
   companyId, onDone, onCancel, initial, permanentDefault=false,
 }: { companyId: string; initial?:Headline; permanentDefault?:boolean; onDone: () => void; onCancel?: () => void }) {
-  const {team,teams,me}=useApp()
+  const {team,teams,me,companies}=useApp()
   const people=[...new Map(Object.values(teams||{current:team}).flat().map(person=>[person.id,person])).values()]
   const [ownerId,setOwnerId]=useState(initial?.ownerId||me.id)
   const [ownerName,setOwnerName]=useState(initial?.ownerName||me.name)
   const [body, setBody] = useState(initial?.body||'')
   const [details,setDetails]=useState(initial?.details||'')
+  const [assignedTeamIds, setAssignedTeamIds] = useState<string[] | undefined>(initial?.assignedTeamIds ?? [companyId])
   const [permanent,setPermanent]=useState(initial?.permanent??permanentDefault)
   const [recurring,setRecurring]=useState(!!initial?.recurrence)
   const [recurrence,setRecurrence]=useState<ItemRecurrence|null>(initial?.recurrence||null)
@@ -176,12 +178,13 @@ export function HeadlineForm({
 
   const submit = async () => {
     if (!body.trim()) { setErr('A headline needs some words.'); return }
+    if (!initial?.meetingId && !assignedTeamIds?.length) { setErr('Select at least one team where this headline can display.'); return }
     setBusy(true); setErr(null)
     try {
       let schedule: ItemRecurrence | null = null
       try { schedule = recurrencePayload(recurring, recurrence) }
       catch (error: any) { setErr(error.message || 'Check the recurrence settings.'); setBusy(false); return }
-      await saveHeadline({ companyId, id:initial?.id,rev:initial?.rev,body: body.trim(), details, type, permanent, recurrence: schedule, sourceUrl,sourceLabel,ownerId,ownerName }); setBody(''); onDone()
+      await saveHeadline({ companyId, id:initial?.id,rev:initial?.rev,body: body.trim(), details, type, permanent, recurrence: schedule, sourceUrl,sourceLabel,ownerId,ownerName,...(!initial?.meetingId ? {assignedTeamIds} : {}) }); setBody(''); onDone()
     }
     catch (e: any) { setErr(e.message); }
     finally { setBusy(false) }
@@ -200,6 +203,7 @@ export function HeadlineForm({
         <div className="field__hint">One or two sentences. If it needs discussion, make it an Issue.</div>
       </div>
       <div className="field"><label htmlFor="h-details">Details (optional)</label><textarea id="h-details" aria-describedby="h-details-hint" className="textarea" value={details} onChange={event=>setDetails(event.target.value)} placeholder="Add background, notes, or other details."/><span id="h-details-hint" className="field__hint">Hidden from the list. Open the headline to review these details.</span></div>
+      {!initial?.meetingId && <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy} />}
       <label className="field">Owner<OwnerPicker team={people} value={ownerId} valueName={ownerName} onChange={(id,name)=>{setOwnerId(id);setOwnerName(name)}}/></label>
       <label className="field"><span><input type="checkbox" checked={permanent} onChange={event=>setPermanent(event.target.checked)}/> Permanent review item</span></label>
       <CadenceBuilder enabled={recurring} value={recurrence} onEnabledChange={setRecurring} onChange={setRecurrence}/>

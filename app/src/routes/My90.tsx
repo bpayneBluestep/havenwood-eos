@@ -115,7 +115,7 @@ export default function My90() {
                 <div className="dashboard-action-table" role="table" aria-label="My Action Items">
                   <div className="dashboard-action-row dashboard-action-row--head" role="row"><span/>{['owner','due','team','title'].map(key=><span key={key} role="columnheader" aria-sort={todoTable.ariaSort(key)}>{todoTable.header(key)}</span>)}</div>
                   {todoTable.rows.map(todo=><div role="row" key={todo.id} {...rowEditor(()=>setEditTodo(todo),!!todo.readOnly||!todo.companyId)} className={'dashboard-action-row'+(todo.dueDate&&todo.dueDate<today?' action-item-row--overdue':'')}>
-                    <button className="check" aria-label={`Mark "${todo.title}" done`} onClick={async()=>{try{await toggleTodoCompletion(todo,todo.companyId||'');load()}catch(error){setErr((error as Error).message)}}}>✓</button>
+                    <button className="check" aria-label={`Mark "${todo.title}" done`} disabled={!!todo.readOnly||!todo.companyId} onClick={async()=>{try{await toggleTodoCompletion(todo,todo.companyId||'');load()}catch(error){setErr((error as Error).message)}}}>✓</button>
                     <span role="cell" className="dashboard-action-owner"><Avatar name={todo.ownerName} id={todo.ownerId} sm/><PersonName name={todo.ownerName} id={todo.ownerId}/></span>
                     <span role="cell" className={dueClass(todo.dueDate,false)}>{todo.dueDate?fmtDate(todo.dueDate):'—'}</span>
                     <span role="cell" className="dashboard-action-team" title={todo.companyName}>{todo.companyName||'—'}</span>
@@ -148,13 +148,13 @@ export default function My90() {
                       <span role="cell" title={`${r.milestones.filter(m=>m.done).length} of ${r.milestones.length} complete; ${r.milestones.filter(m=>!m.done&&m.dueDate&&m.dueDate<today).length} overdue`}>{r.milestones.filter(m=>m.done).length}/{r.milestones.length} complete · {r.milestones.filter(m=>!m.done&&m.dueDate&&m.dueDate<today).length} overdue</span>
                       <div role="cell" className="rowitem__end">
                         {r.milestones.length > 0 ? <StatusPill status={r.status}/> : <div className="seg" role="group" aria-label={`Status for ${r.title}`}>
-                          <button aria-pressed={r.status === 'on_track'} onClick={async () => {
+                          <button aria-pressed={r.status === 'on_track'} disabled={!!r.readOnly||!r.companyId} onClick={async () => {
                             try { await setRockStatus(r.id, 'on_track', r.rev); load() } catch (e: any) { setErr(e.message) }
                           }}>On</button>
-                          <button aria-pressed={r.status === 'off_track'} onClick={async () => {
+                          <button aria-pressed={r.status === 'off_track'} disabled={!!r.readOnly||!r.companyId} onClick={async () => {
                             try { await setRockStatus(r.id, 'off_track', r.rev); load() } catch (e: any) { setErr(e.message) }
                           }}>Off</button>
-                          <button aria-pressed={r.status === 'done'} onClick={async () => {
+                          <button aria-pressed={r.status === 'done'} disabled={!!r.readOnly||!r.companyId} onClick={async () => {
                             try { await setRockStatus(r.id, 'done', r.rev); load() } catch (e: any) { setErr(e.message) }
                           }}>Done</button>
                         </div>}

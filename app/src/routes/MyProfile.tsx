@@ -3,7 +3,7 @@ import type {ChangeEvent} from 'react'
 import {getMemberProfile,saveMemberProfile} from '../api'
 import type {MemberProfileReply} from '../api'
 import {useApp} from '../state'
-import {ErrorBanner,Loading} from '../lib/ui'
+import {ErrorBanner,Loading,initials as initialsForName} from '../lib/ui'
 import {validateProfilePhoto} from '../../../platform/memberProfile'
 
 export async function thumbnail(file:File):Promise<string>{
@@ -24,19 +24,20 @@ export default function MyProfile({personId,onSaved,embedded=false}:{personId?:s
  return <MemberProfileEditor personId={personId} embedded={embedded} fallbackName={me.name} onSaved={()=>{reload();onSaved?.()}}/>
 }
 export function MemberProfileEditor({personId,onSaved,embedded=false,fallbackName=''}:{personId?:string;onSaved?:()=>void;embedded?:boolean;fallbackName?:string}){
- const [saved,setSaved]=useState<MemberProfileReply|null>(null),[preferredName,setPreferredName]=useState(''),[photo,setPhoto]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[status,setStatus]=useState('')
- useEffect(()=>{let active=true;setSaved(null);setError('');getMemberProfile(personId).then(result=>{if(active){setSaved(result);setPreferredName(result.profile.preferredName);setPhoto(result.profile.photo)}}).catch(error=>{if(active)setError(error.message)});return()=>{active=false}},[personId])
- const changed=!!saved&&(photo!==saved.profile.photo||preferredName!==saved.profile.preferredName)
+ const [saved,setSaved]=useState<MemberProfileReply|null>(null),[preferredName,setPreferredName]=useState(''),[photo,setPhoto]=useState(''),[avatarInitials,setAvatarInitials]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[status,setStatus]=useState('')
+ useEffect(()=>{let active=true;setSaved(null);setError('');getMemberProfile(personId).then(result=>{if(active){setSaved(result);setPreferredName(result.profile.preferredName);setPhoto(result.profile.photo);setAvatarInitials(result.profile.initials||'')}}).catch(error=>{if(active)setError(error.message)});return()=>{active=false}},[personId])
+ const changed=!!saved&&(photo!==saved.profile.photo||preferredName!==saved.profile.preferredName||avatarInitials!==(saved.profile.initials||''))
  const save=async()=>{
   if(!saved||busy)return;setBusy(true);setError('');setStatus('')
-  try{const result=await saveMemberProfile({preferredName,photo,rev:saved.profile.rev},personId);setSaved(result);setPreferredName(result.profile.preferredName);setPhoto(result.profile.photo);setStatus('Profile saved.');onSaved?.()}
+  try{const result=await saveMemberProfile({preferredName,photo,initials:avatarInitials,rev:saved.profile.rev},personId);setSaved(result);setPreferredName(result.profile.preferredName);setPhoto(result.profile.photo);setAvatarInitials(result.profile.initials||'');setStatus('Profile saved.');onSaved?.()}
   catch(error){setError((error as Error).message)}finally{setBusy(false)}
  }
  const choosePhoto=async(event:ChangeEvent<HTMLInputElement>)=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;setBusy(true);setError('');setStatus('');try{setPhoto(await thumbnail(file))}catch(error){setError((error as Error).message)}finally{setBusy(false)}}
- return <section className={embedded?'member-profile':'page member-profile'} aria-label={personId?'Member profile':'My Profile'}><div className="page__head"><div><h1>{personId?'Member profile':'My Profile'}</h1><p className="page__sub">Your preferred name and photo appear on your assigned items.</p></div></div><ErrorBanner error={error}/>{!saved?(!error&&<Loading what="Loading profile"/>):<div className="card card__body" style={{maxWidth:600}}>
+ return <section className={embedded?'member-profile':'page member-profile'} aria-label={personId?'Member profile':'My Profile'}><div className="page__head"><div><h1>{personId?'Member profile':'My Profile'}</h1><p className="page__sub">Your preferred name, initials, and photo appear across TenK.</p></div></div><ErrorBanner error={error}/>{!saved?(!error&&<Loading what="Loading profile"/>):<div className="card card__body" style={{maxWidth:600}}>
   <p><strong>{saved.fullName||fallbackName}</strong></p><p className="muted">Your full name stays available in assignment choices and tooltips. Changing your profile does not change your staff record or team access.</p>
   <label className="field">Preferred first name<input className="input" value={preferredName} maxLength={80} disabled={busy} onChange={event=>{setPreferredName(event.target.value);setStatus('')}} placeholder="Use your current first name"/></label>
-  <div className="profile-photo-preview">{photo?<img src={photo} alt="Selected profile photo"/>:<span className="avatar" aria-label="No profile photo">{(preferredName||saved.fullName||fallbackName).slice(0,1).toUpperCase()}</span>}</div>
+  <label className="field">Avatar initials<input className="input" value={avatarInitials} maxLength={4} disabled={busy} onChange={event=>{setAvatarInitials(event.target.value.replace(/[^A-Za-z\u00c0-\u024f]/g,'').slice(0,4).toUpperCase());setStatus('')}} placeholder="Automatic"/><span className="field__hint">Enter 1–4 letters. Leave blank to use initials from your name.</span></label>
+  <div className="profile-photo-preview">{photo?<img src={photo} alt="Selected profile photo"/>:<span className="avatar" aria-label="Avatar preview">{avatarInitials||initialsForName(saved.fullName||fallbackName)}</span>}</div>
   <label className="field">Profile photo<input type="file" aria-label="Profile photo" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>void choosePhoto(event)}/><span className="field__hint">JPEG, PNG, or WebP. Up to 5 MB. The app saves a small JPEG thumbnail.</span></label>
   {photo&&<button className="btn" disabled={busy} onClick={()=>{setPhoto('');setStatus('')}}>Remove photo</button>}
   <div style={{marginTop:16}}><button className="btn btn--primary" disabled={!changed||busy} onClick={()=>void save()}>{busy?'Saving…':'Save profile'}</button></div>

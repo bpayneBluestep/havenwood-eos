@@ -16,6 +16,7 @@ import {
 } from '../lib/ui'
 import { DropToIssueModal } from '../components/DropToIssue'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
+import AssignedTeamsField from '../components/AssignedTeamsField'
 
 /*
  * Rocks as rows with a status pill, milestones expanding inline underneath —
@@ -463,22 +464,25 @@ export function RockModal({
   onClose: () => void
   onSaved: () => void
 }) {
+  const {companies} = useApp()
   const [title, setTitle] = useState(initial?.title || '')
   const [description, setDescription] = useState(initial?.description || '')
   const [ownerId, setOwnerId] = useState(initial?.ownerId || defaultOwnerId || '')
   const [ownerName, setOwnerName] = useState(initial?.ownerName || defaultOwnerName || '')
   const [dueDate, setDueDate] = useState(initial?.dueDate || '')
   const [companyRock, setCompanyRock] = useState(!!initial?.companyRock)
+  const [assignedTeamIds, setAssignedTeamIds] = useState<string[] | undefined>(initial?.assignedTeamIds ?? [companyId])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
   const submit = async () => {
     if (!title.trim()) { setErr('A rock needs a title.'); return }
+    if (!assignedTeamIds?.length) { setErr('Select at least one team where this Rock can display.'); return }
     setBusy(true); setErr(null)
     try {
       await saveRock({
         companyId, id: initial?.id, rev: initial?.rev,
-        title: title.trim(), description, ownerId, ownerName, dueDate, companyRock,
+        title: title.trim(), description, ownerId, ownerName, dueDate, companyRock, assignedTeamIds,
       })
       onSaved()
     } catch (e: any) {
@@ -527,6 +531,7 @@ export function RockModal({
           This is a company Rock (org-wide, not one person's own)
         </label>
       </div>
+      <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy} />
     </Modal>
   )
 }

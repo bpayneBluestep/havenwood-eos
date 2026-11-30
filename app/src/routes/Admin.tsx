@@ -77,7 +77,7 @@ export default function Admin({ onChanged }: { onChanged?: () => void }) {
           {tab === 'teams' && <TeamsTab ov={ov} onChanged={changed} onError={setErr} />}
           {systemAdmin && tab === 'people' && <PeopleTab ov={ov} onChanged={changed} onError={setErr} />}
           {systemAdmin && tab === 'settings' && <SettingsTab ov={ov} onChanged={() => { load(); onChanged?.() }} />}
-          {systemAdmin && tab === 'agendas' && <MeetingTypesAdmin teams={ov.teams}/>}
+          {systemAdmin && tab === 'agendas' && <MeetingTypesAdmin/>}
           {systemAdmin && tab === 'audit' && <AuditTab ov={ov} onError={setErr} />}
         </>
       )}

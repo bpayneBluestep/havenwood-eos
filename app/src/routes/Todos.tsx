@@ -16,6 +16,7 @@ import CadenceBuilder, {recurrencePayload} from '../components/CadenceBuilder'
 import type {ItemRecurrence} from '../../../platform/itemRecurrence'
 import {recurrenceLabel} from '../../../platform/itemRecurrence'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
+import AssignedTeamsField from '../components/AssignedTeamsField'
 
 /*
  * Seven-day action items. The server owns the +7 default, because that horizon is
@@ -221,12 +222,14 @@ export function TodoModal({
   onClose: () => void
   onSaved: () => void
 }) {
+  const {companies} = useApp()
   const [title, setTitle] = useState(initial?.title || '')
   const [description, setDescription] = useState(initial?.description || '')
   const [ownerId, setOwnerId] = useState(initial?.ownerId || defaultOwnerId || '')
   const [ownerName, setOwnerName] = useState(initial?.ownerName || defaultOwnerName || '')
   const [dueDate, setDueDate] = useState(initial?.dueDate || plusDaysIso(7))
   const [personal, setPersonal] = useState(!!initial?.personal)
+  const [assignedTeamIds, setAssignedTeamIds] = useState<string[] | undefined>(initial?.assignedTeamIds ?? [companyId])
   const [recurring, setRecurring] = useState(!!initial?.recurrence)
   const [recurrence, setRecurrence] = useState<ItemRecurrence | null>(initial?.recurrence || null)
   const [busy, setBusy] = useState(false)
@@ -236,6 +239,7 @@ export function TodoModal({
   const submit = async () => {
     if (readOnly) return
     if (!title.trim()) { setErr('A action item needs a title.'); return }
+    if (!personal && !initial?.meetingId && !assignedTeamIds?.length) { setErr('Select at least one team where this action item can display.'); return }
     setBusy(true); setErr(null)
     try {
       let schedule: ItemRecurrence | null = null
@@ -246,6 +250,7 @@ export function TodoModal({
         companyId, id: initial?.id, rev: initial?.rev,
         title: title.trim(), description, ownerId, ownerName, dueDate: due, personal,
         recurrence: schedule,
+        ...(!personal && !initial?.meetingId ? {assignedTeamIds} : {}),
       })
       onSaved()
     } catch (e: any) {
@@ -297,6 +302,7 @@ export function TodoModal({
           Personal — only you can see it, and it stays out of the Tactical meeting
         </label>
       </div>
+      {!personal && !initial?.meetingId && <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy || readOnly} />}
       <CadenceBuilder
         enabled={recurring}
         value={recurrence}
