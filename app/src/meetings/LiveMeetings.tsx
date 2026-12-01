@@ -10,6 +10,7 @@ import Issues from '../routes/Issues'
 import TangentFireworks from './TangentFireworks'
 import {Modal,PersonName} from '../lib/ui'
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import type {ReactNode} from 'react'
 import {getLiveSessions,liveSessionAction,getMeetingTypes,sendMeetingPresence} from '../api'
 import type {L10 as L10Data} from '../api'
 import {useApp} from '../state'
@@ -26,7 +27,7 @@ import './live.css'
 function MeetingControlIcon({kind}:{kind:'pause'|'play'|'back'|'next'}) {
  return <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">{kind==='pause'?<><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></>:kind==='play'?<path d="M7 4v16l13-8z"/>:kind==='back'?<><rect x="4" y="4" width="3" height="16" rx="1"/><path d="M20 4v16L8 12z"/></>:<><path d="M4 4v16l12-8z"/><rect x="17" y="4" width="3" height="16" rx="1"/></>}</svg>
 }
-export default function LiveMeetings({companyId,meetingId,date,onActiveChange,onPrivateMeetingTypeSelected,fixedMeetingTypeId,requestedSessionId}:{requestedSessionId?:string;fixedMeetingTypeId?:string;companyId:string;meetingId?:string;date?:string;onActiveChange?:(active:boolean)=>void;onPrivateMeetingTypeSelected?:(typeId:string)=>void}) {
+export default function LiveMeetings({companyId,meetingId,date,onActiveChange,onPrivateMeetingTypeSelected,renderPrivateSection,fixedMeetingTypeId,requestedSessionId}:{requestedSessionId?:string;fixedMeetingTypeId?:string;companyId:string;meetingId?:string;date?:string;onActiveChange?:(active:boolean)=>void;onPrivateMeetingTypeSelected?:(typeId:string)=>void;renderPrivateSection?:(section:{kind:string;label:string;number:number})=>ReactNode}) {
  const {me,liveMeetings,teams,team,company,multiCompany}=useApp()
  const [sessions,setSessions]=useState<LiveSessionView[]>([]),[selected,setSelected]=useState<string|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [meetingData,setMeetingData]=useState<{sessionId:string;data:L10Data}|null>(null)
@@ -152,12 +153,12 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  {session.supersededBy&&<p className="muted">This earlier session was superseded. Its recorded history is retained.</p>}
  {active?.prompt&&currentKind!=='notes'&&<p className="live-meeting__prompt">{active.prompt}</p>}
  {currentKind==='notes'&&<div className="card card__body"><h2>{currentLabel}</h2><p className="muted">{active?.prompt || 'Use this time for the discussion.'}</p></div>}
- {(!meetingId||session.teamContent)?<>
+ {meetingId&&!session.teamContent?(renderPrivateSection?.({kind:currentKind,label:currentLabel,number:reviewIndex+1})??<p className="muted">Review this meeting's {currentLabel.toLowerCase()} using the private follow-ups below.</p>):(!meetingId||session.teamContent)?<>
   <div hidden={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'}><L10 key={companyId+session.id} companyId={companyId} embedded seedSections onDataLoaded={onMeetingDataLoaded} pollActive={currentKind!=='ids'&&currentKind!=='vision'&&currentKind!=='notes'} section={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'segue':currentKind} sectionLabel={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'Segue':currentLabel} sectionNumber={reviewIndex+1}/></div>
   <div hidden={currentKind!=='ids'}>{teamMeetingData&&<Issues key={companyId+session.id} companyId={companyId} embedded headingLabel={currentLabel} initialRows={teamMeetingData.issues}/>}</div>
   <div hidden={currentKind!=='vision'}><L10 key={`vision:${companyId}`} companyId={companyId} embedded section="vision" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/></div>
  </>:currentKind==='rocks'?<L10 companyId={companyId} embedded section="rocks" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/>:currentKind==='vision'?<L10 companyId={companyId} embedded section="vision" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/>:null}
- {meetingId && !session.teamContent && currentKind!=='rocks' && <p className="muted">Review this meeting's {currentLabel.toLowerCase()} using the private follow-ups below.</p>}
+ {meetingId && !session.teamContent && !renderPrivateSection && currentKind!=='rocks' && <p className="muted">Review this meeting's {currentLabel.toLowerCase()} using the private follow-ups below.</p>}
  {(currentKind==='conclude'||session.status==='ended')&&<section><h3>Participants</h3>{session.participants.map(person=><p key={person.userId}><PersonName name={person.name} id={person.userId}/> {person.rating===null?'· Not rated':`· ${person.rating}/10`}</p>)}</section>}
  </div></LiveSectionContext.Provider>
  {(session.status==='ended'||currentKind==='conclude')&&session.joined&&<section className="live-meeting__ratings"><h3>Rate this meeting: 1–10</h3><p className="muted">Each joined participant submits their own rating. You can update yours here.</p><div className="seg" role="group" aria-label="Your meeting rating">{Array.from({length:10},(_,i)=>i+1).map(rating=><button key={rating} disabled={busy} aria-pressed={session.participants.find(person=>person.userId===me.id)?.rating===rating} onClick={()=>void act('rate',session,{rating})}>{rating}</button>)}</div></section>}

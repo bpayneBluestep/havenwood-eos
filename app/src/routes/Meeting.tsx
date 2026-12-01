@@ -2,6 +2,7 @@ import {rowEditor} from '../lib/rowEditor'
 import {TodoModal} from './Todos'
 import {IssueModal} from './Issues'
 import {HeadlineForm} from './Headlines'
+import L10 from './L10'
 import type {Todo,Issue,Headline} from '../api'
 import LiveMeetings from '../meetings/LiveMeetings'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -61,6 +62,14 @@ export default function Meeting() {
   useEffect(() => { setOcc(null); loadOcc() }, [loadOcc])
 
   const reloadAll = () => { loadSeries(); loadOcc() }
+  const renderPrivateSection = ({kind,label,number}:{kind:string;label:string;number:number}) => {
+    if(!occ)return null
+    if(kind==='headlines')return <HeadlinesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
+    if(kind==='todos')return <TodosCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
+    if(kind==='ids'||kind==='issues')return <IssuesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
+    if(kind==='scorecard')return <L10 key={id+date} companyId={meeting?.companyId} embedded section="scorecard" sectionLabel={label} sectionNumber={number}/>
+    return null
+  }
 
   if (notFound) {
     return (
@@ -122,7 +131,7 @@ export default function Meeting() {
               ))}
             </div>
           </div>
-          <LiveMeetings key={id+date} companyId={meeting.companyId} fixedMeetingTypeId={meeting.meetingTypeId} meetingId={id} date={date} requestedSessionId={requestedSessionId}/>
+          <LiveMeetings key={id+date} companyId={meeting.companyId} fixedMeetingTypeId={meeting.meetingTypeId} meetingId={id} date={date} requestedSessionId={requestedSessionId} renderPrivateSection={renderPrivateSection}/>
           <details className="card"><summary className="card__body">All meeting follow-ups, including earlier dates</summary>
           <TodosCard occ={occ} onChange={loadOcc} onError={setErr} />
           <IssuesCard occ={occ} onChange={loadOcc} onError={setErr} />
