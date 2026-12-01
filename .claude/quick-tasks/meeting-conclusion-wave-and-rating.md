@@ -3,7 +3,7 @@
 **Type:** bug fix and small change
 **Component:** TenK GitSite
 **Tracking:** none
-**Status:** in progress
+**Status:** published, not verified
 
 ## Summary
 
@@ -24,7 +24,7 @@ Headline rows use a fixed `Open Link` label while the detail view uses the saved
 
 ## Verification
 
-The production SPA build passes, and `git diff --check` passes. No tests were run. The live page still needs an authorized site admin to pull the built app. After deployment, check that headline rows show their saved link labels, the image appears and moves at Conclusion or End, the selected rating appears before the server response, and a failed save restores the previous rating.
+The production SPA build passes, and `git diff --check` passes. No tests were run. The live Headlines page now serves the new bundle and shows its saved custom link label. The meeting image animation and rating behavior were not exercised in a live session. Check those behaviors after deployment.
 
 ## Notes
 
