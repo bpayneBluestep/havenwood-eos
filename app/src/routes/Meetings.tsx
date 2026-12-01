@@ -18,6 +18,7 @@ export default function Meetings() {
   const [err, setErr] = useState<string | null>(null)
   const [liveOpen,setLiveOpen] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [addingMeetingTypeId, setAddingMeetingTypeId] = useState<string | undefined>()
   const [scheduledOpen,setScheduledOpen]=useState(false)
   const nav = useNavigate()
   const location = useLocation()
@@ -51,7 +52,7 @@ export default function Meetings() {
 
       <ErrorBanner error={err} onDismiss={() => setErr(null)} />
 
-      <LiveMeetings key={`${company.id}:${lobbyKey}`} companyId={company.id} onActiveChange={setLiveOpen} requestedSessionId={requestedSessionId}/>
+      <LiveMeetings key={`${company.id}:${lobbyKey}`} companyId={company.id} onActiveChange={setLiveOpen} onPrivateMeetingTypeSelected={typeId=>{setAddingMeetingTypeId(typeId);setAdding(true)}} requestedSessionId={requestedSessionId}/>
       {scheduledOpen && <Modal title="Scheduled private meetings" onClose={()=>setScheduledOpen(false)}>
       {!rows ? (
         <Loading what="Loading meetings" />
@@ -91,8 +92,9 @@ export default function Meetings() {
       {adding && (
         <Modal title="New meeting" onClose={() => setAdding(false)}>
           <MeetingForm
+            initialMeetingTypeId={addingMeetingTypeId}
             onDone={m => { setAdding(false); nav(`/meetings/${encodeURIComponent(m.id)}`) }}
-            onCancel={() => setAdding(false)}
+            onCancel={() => { setAdding(false); setAddingMeetingTypeId(undefined) }}
           />
         </Modal>
       )}
@@ -119,10 +121,11 @@ function formatMeetingTime(value: string): string {
  * (everyone with access to this company); the server re-checks every one.
  */
 export function MeetingForm({
-  meeting, roster, onDone, onCancel,
+  meeting, roster, initialMeetingTypeId, onDone, onCancel,
 }: {
   meeting?: Meeting
   roster?: Person[]
+  initialMeetingTypeId?: string
   onDone: (m: Meeting) => void
   onCancel?: () => void
 }) {
@@ -130,7 +133,7 @@ export function MeetingForm({
   const [selectedTeamId,setSelectedTeamId]=useState(meeting?.companyId || company.id)
   const people=meeting ? (roster || teams?.[selectedTeamId] || team) : (teams?.[selectedTeamId] || (selectedTeamId===company.id?team:[]))
   const [types,setTypes]=useState<import('../../../platform/meetingTypes').MeetingType[]|null>(null)
-  const [meetingTypeId,setMeetingTypeId]=useState(meeting?.meetingTypeId || '')
+  const [meetingTypeId,setMeetingTypeId]=useState(initialMeetingTypeId || meeting?.meetingTypeId || '')
   const selectableTypes=types?.filter(type=>!type.templateOnly)
   const selectedType=selectableTypes?.find(type=>type.id===meetingTypeId)
   const title=selectedType?.name || (meeting && !meetingTypeId ? meeting.title : '')
