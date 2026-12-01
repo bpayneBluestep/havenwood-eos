@@ -84,3 +84,5 @@ Milestone date edits now save automatically after a short typing delay or when t
 Vision & Plan shows Mission, Core Values, and BHAG before the 3-Year Plan. Plan editors store Revenue, Profit, Margin, and custom targets with an explicit one-year or three-year horizon. Existing Revenue, Profit, and Margin lines in the three-year vision move into three-year targets when the plan is saved. Older targets without a horizon remain one-year targets.
 
 Scorecard red badges show the full consecutive off-goal count from saved history, including periods outside the displayed range. Empty and unscored periods are skipped. A green period ends the run. The badge starts at three scored periods.
+
+Scorecard rows show consecutive green periods from saved history when the current period is on goal. Green and red streak counts use the full history, apply each period’s goal, and skip empty or unscored periods. Green streaks appear from one period. Red escalation starts at three periods.
