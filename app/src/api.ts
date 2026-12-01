@@ -197,6 +197,7 @@ export interface Measurable {
   rev: number
   cells: Cell[]
   redStreak?: number
+  greenStreak?: number
   escalate: boolean
   companyName?: string
 }

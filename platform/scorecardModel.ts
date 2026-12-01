@@ -67,7 +67,7 @@ export function alignScorePeriods<T extends {periodKey:string}>(cells:T[], viewP
 
 // Period keys sort chronologically. Empty and unscored periods retain the
 // existing escalation rule: they do not add to or interrupt the run.
-export function consecutiveRedPeriods(values: Record<string, {v?: unknown} | null>, through: string, statusFor: (period: string, value: unknown) => string): number {
+export function consecutiveStatusPeriods(values: Record<string, {v?: unknown} | null>, through: string, statusFor: (period: string, value: unknown) => string, target: 'red' | 'green'): number {
   const pattern = /^\d{4}-W\d{2}$/.test(through) ? /^\d{4}-W\d{2}$/
     : /^\d{4}-Q[1-4]$/.test(through) ? /^\d{4}-Q[1-4]$/
     : /^\d{4}-\d{2}$/.test(through) ? /^\d{4}-\d{2}$/ : /^\d{4}$/
@@ -76,13 +76,20 @@ export function consecutiveRedPeriods(values: Record<string, {v?: unknown} | nul
   for (let index = keys.length - 1; index >= 0; index--) {
     const key = keys[index]
     const status = statusFor(key, values[key]?.v)
-    if (status === 'green') break
-    if (status === 'red') count++
+    if (status !== 'empty' && status !== 'none' && status !== target) break
+    if (status === target) count++
   }
   return count
 }
 
+export const consecutiveRedPeriods = (values: Record<string, {v?: unknown} | null>, through: string, statusFor: (period: string, value: unknown) => string): number => consecutiveStatusPeriods(values, through, statusFor, 'red')
+export const consecutiveGreenPeriods = (values: Record<string, {v?: unknown} | null>, through: string, statusFor: (period: string, value: unknown) => string): number => consecutiveStatusPeriods(values, through, statusFor, 'green')
+
 export function redPeriodLabel(count: number, cadence: string): string {
   const unit = cadence === 'monthly' ? 'month' : cadence === 'quarterly' ? 'quarter' : cadence === 'annual' ? 'year' : 'week'
   return `${count} ${unit}${count === 1 ? '' : 's'} red`
+}
+export function greenPeriodLabel(count: number, cadence: string): string {
+  const unit = cadence === 'monthly' ? 'month' : cadence === 'quarterly' ? 'quarter' : cadence === 'annual' ? 'year' : 'week'
+  return `${count} ${unit}${count === 1 ? '' : 's'} green`
 }

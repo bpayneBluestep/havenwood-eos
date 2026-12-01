@@ -1,5 +1,5 @@
 import {weekSundayLabel} from '../lib/periodLabels'
-import {validateSourceUrl, assignedTeams, compareMeasurables, orderMeasurables, redPeriodLabel} from '../../../platform/scorecardModel'
+import {validateSourceUrl, assignedTeams, compareMeasurables, orderMeasurables, redPeriodLabel, greenPeriodLabel} from '../../../platform/scorecardModel'
 import {newestPeriods} from '../lib/listModel'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getScorecard, saveMeasurable, setScore, archiveMeasurable, saveScorecardSections } from '../api'
@@ -212,6 +212,11 @@ function Row({
           <Avatar name={row.ownerName} id={row.ownerId} sm/>
           <button type="button" className="meas__title-link" title={row.title} onClick={onEdit} disabled={row.readOnly}>{row.title}</button>
           {row.sourceUrl && <a className="meas__source" href={row.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={`Source material for ${row.title}`} title="Open source material">Source ↗</a>}
+          {row.greenStreak !== undefined && row.greenStreak > 0 && (
+            <span className="badge-streak badge-streak--green" title={`${row.greenStreak} consecutive scored periods on goal`}>
+              <span aria-hidden="true">✓</span> {greenPeriodLabel(row.greenStreak, row.cadence)}
+            </span>
+          )}
           {row.escalate && (
             <span className="badge-escalate" title={row.redStreak === undefined ? 'Consecutive scored periods off goal' : `${row.redStreak} consecutive scored periods off goal`}>
               <span aria-hidden="true">▲</span> {row.redStreak === undefined ? 'Off goal' : redPeriodLabel(row.redStreak, row.cadence)}
