@@ -1,7 +1,7 @@
 import LiveMeetings from '../meetings/LiveMeetings'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { getMeetings, saveMeeting, getMeetingTypes } from '../api'
+import { getMeetings, saveMeeting, getMeetingTypes, liveSessionAction } from '../api'
 import type { Meeting, MeetingFreq, Person, Recurrence } from '../api'
 import { useApp } from '../state'
 import { Avatar, Empty, ErrorBanner, Loading, Modal, fmtDate, firstLast, todayIso } from '../lib/ui'
@@ -90,10 +90,11 @@ export default function Meetings() {
       </Modal>}
 
       {adding && (
-        <Modal title="New meeting" onClose={() => setAdding(false)}>
+        <Modal title={addingMeetingTypeId?'Start private meeting':'New meeting'} onClose={() => setAdding(false)}>
           <MeetingForm
             initialMeetingTypeId={addingMeetingTypeId}
-            onDone={m => { setAdding(false); nav(`/meetings/${encodeURIComponent(m.id)}`) }}
+            startImmediately={!!addingMeetingTypeId}
+            onDone={(m,sessionId,date) => { setAdding(false); nav(`/meetings/${encodeURIComponent(m.id)}${date?`?date=${encodeURIComponent(date)}${sessionId?`&session=${encodeURIComponent(sessionId)}`:''}`:''}`) }}
             onCancel={() => { setAdding(false); setAddingMeetingTypeId(undefined) }}
           />
         </Modal>
@@ -116,17 +117,23 @@ function formatMeetingTime(value: string): string {
   return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date)
 }
 
+function localTimeNow(): string {
+  const now=new Date()
+  return `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`
+}
+
 /*
  * Create or edit a meeting series. Attendees come from the company roster
  * (everyone with access to this company); the server re-checks every one.
  */
 export function MeetingForm({
-  meeting, roster, initialMeetingTypeId, onDone, onCancel,
+  meeting, roster, initialMeetingTypeId, startImmediately, onDone, onCancel,
 }: {
   meeting?: Meeting
   roster?: Person[]
   initialMeetingTypeId?: string
-  onDone: (m: Meeting) => void
+  startImmediately?: boolean
+  onDone: (m: Meeting, sessionId?: string, date?: string) => void
   onCancel?: () => void
 }) {
   const { company, team, companies, teams } = useApp()
@@ -138,15 +145,16 @@ export function MeetingForm({
   const selectedType=selectableTypes?.find(type=>type.id===meetingTypeId)
   const title=selectedType?.name || (meeting && !meetingTypeId ? meeting.title : '')
   useEffect(()=>{let active=true;setTypes(null);getMeetingTypes(selectedTeamId).then(catalog=>{if(active){const selectable=catalog.types.filter(type=>!type.templateOnly);setTypes(catalog.types);setMeetingTypeId(current=>selectable.some(type=>type.id===current)?current:(meeting&&!meeting.meetingTypeId?'':selectable.find(type=>type.id==='l10')?.id || selectable[0]?.id || ''))}}).catch(error=>{if(active)setErr(error.message)});return()=>{active=false}},[selectedTeamId,meeting])
-  const [freq, setFreq] = useState<MeetingFreq>(meeting?.recurrence.freq || 'weekly')
+  const [freq, setFreq] = useState<MeetingFreq>(meeting?.recurrence.freq || (startImmediately?'none':'weekly'))
   const [start, setStart] = useState(meeting?.recurrence.start || todayIso())
-  const [startTime, setStartTime] = useState(meeting?.recurrence.startTime || '')
+  const [startTime, setStartTime] = useState(meeting?.recurrence.startTime || (startImmediately?localTimeNow():''))
   const [until, setUntil] = useState(meeting?.recurrence.until || '')
   const [ids, setIds] = useState<string[]>(
     meeting ? meeting.attendees.map(a => a.id) : people.map(person=>person.id),
   )
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [createdMeeting, setCreatedMeeting] = useState<Meeting | null>(null)
 
   const toggle = (id: string) => setIds(cur => (cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]))
 
@@ -156,16 +164,20 @@ export function MeetingForm({
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) { setErr('Choose a start time.'); return }
     setBusy(true); setErr(null)
     try {
-      const m = await saveMeeting({
-        id: meeting?.id,
-        companyId: meeting ? undefined : selectedTeamId,
-        meetingTypeId:meetingTypeId || undefined,
-        title: title.trim(),
-        attendeeIds: ids,
-        recurrence: { freq, start, startTime, until },
-        rev: meeting?.rev,
-      })
-      onDone(m)
+      const m = createdMeeting || await saveMeeting({
+          id: meeting?.id,
+          companyId: meeting ? undefined : selectedTeamId,
+          meetingTypeId:meetingTypeId || undefined,
+          title: title.trim(),
+          attendeeIds: ids,
+          recurrence: { freq, start, startTime, until },
+          rev: meeting?.rev,
+        })
+      if(startImmediately&&!createdMeeting)setCreatedMeeting(m)
+      if(startImmediately){
+        const session=await liveSessionAction({companyId:m.companyId,meetingId:m.id,date:start,command:'start',meetingTypeId:meetingTypeId || undefined})
+        onDone(m,session.id,start)
+      }else onDone(m)
     } catch (e: any) { setErr(e.message) }
     finally { setBusy(false) }
   }
@@ -173,9 +185,9 @@ export function MeetingForm({
   return (
     <>
       <ErrorBanner error={err} onDismiss={() => setErr(null)} />
-      <div className="row2"><div className="field"><label htmlFor="schedule-team">Team</label><select id="schedule-team" aria-label="Meeting team" className="select" value={selectedTeamId} disabled={!!meeting||busy} onChange={event=>{const id=event.target.value;setSelectedTeamId(id);setIds((teams?.[id] || (id===company.id?team:[])).map(person=>person.id));setMeetingTypeId('');setErr(null)}}>{companies.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select></div><div className="field"><label htmlFor="schedule-type">Meeting type</label><select id="schedule-type" aria-label="Scheduled meeting type" className="select" value={meetingTypeId} disabled={!types||busy} onChange={event=>setMeetingTypeId(event.target.value)}>{meeting&&!meeting.meetingTypeId&&<option value="">Existing custom meeting</option>}{!types&&<option value="">Loading meeting types…</option>}{selectableTypes?.map(type=><option key={type.id} value={type.id}>{type.name}</option>)}</select></div></div>
+      <div className="row2"><div className="field"><label htmlFor="schedule-team">Team</label><select id="schedule-team" aria-label="Meeting team" className="select" value={selectedTeamId} disabled={!!meeting||busy||!!createdMeeting} onChange={event=>{const id=event.target.value;setSelectedTeamId(id);setIds((teams?.[id] || (id===company.id?team:[])).map(person=>person.id));setMeetingTypeId('');setErr(null)}}>{companies.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select></div><div className="field"><label htmlFor="schedule-type">Meeting type</label><select id="schedule-type" aria-label="Scheduled meeting type" className="select" value={meetingTypeId} disabled={!types||busy||!!createdMeeting} onChange={event=>setMeetingTypeId(event.target.value)}>{meeting&&!meeting.meetingTypeId&&<option value="">Existing custom meeting</option>}{!types&&<option value="">Loading meeting types…</option>}{selectableTypes?.map(type=><option key={type.id} value={type.id}>{type.name}</option>)}</select></div></div>
       <div className="field"><label htmlFor="m-title">Title</label><input id="m-title" className="input" value={title} readOnly/><div className="field__hint">The title comes from the selected meeting type.</div></div>
-      <div className="field">
+      {!startImmediately&&<div className="field">
         <label htmlFor="m-freq">Repeats</label>
         <select id="m-freq" className="select" value={freq} onChange={e => setFreq(e.target.value as MeetingFreq)}>
           <option value="none">Does not repeat</option>
@@ -183,8 +195,8 @@ export function MeetingForm({
           <option value="biweekly">Every 2 weeks</option>
           <option value="monthly">Monthly</option>
         </select>
-      </div>
-      <div style={{ display: 'flex', gap: 10 }}>
+      </div>}
+      {!startImmediately&&<div style={{ display: 'flex', gap: 10 }}>
         <div className="field" style={{ flex: 1 }}>
           <label htmlFor="m-start">{freq === 'none' ? 'Date' : 'First meeting'}</label>
           <input id="m-start" type="date" className="input" value={start} onChange={e => setStart(e.target.value)} />
@@ -199,16 +211,16 @@ export function MeetingForm({
             <input id="m-until" type="date" className="input" value={until} onChange={e => setUntil(e.target.value)} />
           </div>
         )}
-      </div>
+      </div>}
       <fieldset className="field" style={{ border: 0, padding: 0, margin: '0 0 12px' }}>
         <legend style={{ fontWeight: 600, marginBottom: 6 }}>Attendees</legend>
         <div className="field__hint" style={{ marginBottom: 6 }}>
-          The selected team’s members are selected automatically for a new meeting. Adjust the attendees as needed. Only checked people can see this scheduled meeting and its private follow-ups.
+          {startImmediately?'Choose who can join this private meeting. Only checked people can see it.':'The selected team’s members are selected automatically for a new meeting. Adjust the attendees as needed. Only checked people can see this scheduled meeting and its private follow-ups.'}
         </div>
         <div style={{ maxHeight: 220, overflowY: 'auto' }}>
           {people.map(p => (
             <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0' }}>
-              <input type="checkbox" checked={ids.includes(p.id)} onChange={() => toggle(p.id)} />
+              <input type="checkbox" disabled={busy||!!createdMeeting} checked={ids.includes(p.id)} onChange={() => toggle(p.id)} />
               <Avatar name={p.name} id={p.id} sm />
               {firstLast(p)}
             </label>
@@ -218,7 +230,7 @@ export function MeetingForm({
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         {onCancel && <button className="btn" onClick={onCancel} disabled={busy}>Cancel</button>}
         <button className="btn btn--primary" onClick={submit} disabled={busy || !types || !title.trim() || !startTime}>
-          {busy ? 'Saving…' : meeting ? 'Save meeting' : 'Create meeting'}
+          {busy ? (startImmediately?'Starting…':'Saving…') : startImmediately?(createdMeeting?'Retry start':'Start private meeting'):meeting ? 'Save meeting' : 'Create meeting'}
         </button>
       </div>
     </>
