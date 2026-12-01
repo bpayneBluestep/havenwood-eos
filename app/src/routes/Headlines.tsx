@@ -15,6 +15,11 @@ import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 import {reconcileRows} from '../lib/reconcileRows'
 
+function headlineLinkLabel(headline:Headline) {
+  const label=headline.sourceLabel?.trim()
+  return !label||label.toLowerCase()==='open source'?'Open link':label
+}
+
 /*
  * One or two sentences. Good news and personnel news — the things a team should
  * hear but not discuss. If it needs discussing it becomes an Issue.
@@ -99,7 +104,7 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
           <input type="checkbox" aria-label={`Reviewed: ${h.body}`} checked={!!checked[h.id]} onChange={async event=>{const complete=event.target.checked;try{await reviewMeetingHeadline(h.id,complete);setChecked(current=>({...current,[h.id]:complete}))}catch(error:any){setErr(error.message)}}}/>
           <button className="rowitem__title-link" title={h.body} onClick={()=>h.readOnly?setDetail(h):setEditing(h)}>{h.body.split(/\r?\n/)[0].replace(/\s*\(PERMANENT AGENDA ITEM\)/ig,'')}</button>
           {detailToggle(h)}
-          {h.sourceUrl&&/^https?:\/\//i.test(h.sourceUrl)&&<a className="btn btn--sm" href={h.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={event=>event.stopPropagation()}>Open Link</a>}
+          {h.sourceUrl&&/^https?:\/\//i.test(h.sourceUrl)&&<a className="btn btn--sm" href={h.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={event=>event.stopPropagation()}>{headlineLinkLabel(h)}</a>}
           <button className="btn btn--sm" onClick={()=>setDropFor(h)}>Drop to Issues</button><button className="btn btn--sm" onClick={()=>{setTargetTeam('');setCascadeFor(h)}}>Cascade</button>
         </div>{detailsBody(h)}</Fragment>)}
         {rows&&!rows.some(h=>h.permanent??/PERMANENT AGENDA ITEM/i.test(h.body))&&<p className="muted">Add recurring review items and source links here.</p>}
@@ -133,7 +138,7 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
 
                 </div>
                 {<div className="rowitem__end" onClick={event => event.stopPropagation()}>
-                  {h.sourceUrl&&/^https?:\/\//i.test(h.sourceUrl)&&<a className="btn btn--sm" href={h.sourceUrl} target="_blank" rel="noopener noreferrer">Open Link</a>}
+                  {h.sourceUrl&&/^https?:\/\//i.test(h.sourceUrl)&&<a className="btn btn--sm" href={h.sourceUrl} target="_blank" rel="noopener noreferrer">{headlineLinkLabel(h)}</a>}
                   {detailToggle(h)}
                   {!h.readOnly&&<button className="btn btn--sm" onClick={()=>setDropFor(h)}>Drop to Issues</button>}
                   {!h.readOnly&&<button className="btn btn--sm" onClick={()=>{setTargetTeam('');setCascadeFor(h)}}>Cascade</button>}
@@ -144,7 +149,7 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
         </div>
       )}
 
-      {detail && <Modal title="Headline details" onClose={() => setDetail(null)}><p className="muted"><PersonName name={detail.createdByName}/>{detail.createdAt ? ` · ${fmtDate(detail.createdAt.slice(0, 10))}` : ''}</p><div className="detail-body">{detail.body}</div>{detail.details&&<section aria-label="Headline detail body"><h3>Details</h3><div className="detail-body" style={{whiteSpace:'pre-wrap'}}>{detail.details}</div></section>}{detail.sourceUrl&&/^https?:\/\//i.test(detail.sourceUrl)&&<a className="btn" href={detail.sourceUrl} target="_blank" rel="noopener noreferrer">{(!detail.sourceLabel||detail.sourceLabel==='Open source')?'Open link':detail.sourceLabel}</a>}{!detail.readOnly&&<button className="btn" onClick={()=>{setEditing(detail);setDetail(null)}}>Edit headline</button>}</Modal>}
+      {detail && <Modal title="Headline details" onClose={() => setDetail(null)}><p className="muted"><PersonName name={detail.createdByName}/>{detail.createdAt ? ` · ${fmtDate(detail.createdAt.slice(0, 10))}` : ''}</p><div className="detail-body">{detail.body}</div>{detail.details&&<section aria-label="Headline detail body"><h3>Details</h3><div className="detail-body" style={{whiteSpace:'pre-wrap'}}>{detail.details}</div></section>}{detail.sourceUrl&&/^https?:\/\//i.test(detail.sourceUrl)&&<a className="btn" href={detail.sourceUrl} target="_blank" rel="noopener noreferrer">{headlineLinkLabel(detail)}</a>}{!detail.readOnly&&<button className="btn" onClick={()=>{setEditing(detail);setDetail(null)}}>Edit headline</button>}</Modal>}
       {editing&&<Modal title="Edit headline" onClose={()=>setEditing(null)}><HeadlineForm companyId={targetCompanyId} initial={editing} onDone={()=>{setEditing(null);load()}} onCancel={()=>setEditing(null)}/></Modal>}
       {cascadeFor&&<Modal title="Cascade headline" onClose={()=>setCascadeFor(null)}><p>Publish a separate copy to another team.</p><label className="field">Team<select className="select" value={targetTeam} onChange={event=>setTargetTeam(event.target.value)}><option value="">Select a team</option>{cascadeTeams.filter(team=>team.id!==targetCompanyId).map(team=><option key={team.id} value={team.id}>{team.name}</option>)}</select></label><button className="btn btn--primary" disabled={!targetTeam||busy||loadingCascadeTeams} onClick={async()=>{setBusy(true);try{await cascadeHeadline(cascadeFor.id,targetTeam);setCascadeFor(null)}catch(error:any){setErr(error.message)}finally{setBusy(false)}}}>{busy?'Publishing…':'Publish headline'}</button></Modal>}
       {adding && (

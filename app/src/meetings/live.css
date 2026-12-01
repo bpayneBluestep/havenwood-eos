@@ -16,6 +16,17 @@
 @media(max-width:700px) { .live-meeting__columns {grid-template-columns:1fr;} }
 
 .live-meeting__content { margin-top:20px; min-width:0; }
+.live-meeting__celebration { display:flex; justify-content:center; margin:8px 0 20px; }
+.live-meeting__celebration img { display:block; width:min(100%,560px); max-height:320px; object-fit:cover; border:1px solid var(--border); border-radius:12px; box-shadow:0 10px 28px #0002; animation:michael-pop-wave 1.8s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes michael-pop-wave {
+ 0% { opacity:0; transform:translateY(24px) scale(.84) rotate(0); }
+ 36% { opacity:1; transform:translateY(-4px) scale(1.03) rotate(-2deg); }
+ 52% { transform:translateY(0) scale(1) rotate(2deg); }
+ 68% { transform:rotate(-1.5deg); }
+ 84% { transform:rotate(1.5deg); }
+ 100% { opacity:1; transform:rotate(0); }
+}
+@media(prefers-reduced-motion:reduce) { .live-meeting__celebration img { animation:none; } }
 .live-meeting__sidebar { border-top:1px solid var(--border); margin:12px 0; padding:10px 4px; }
 .live-meeting__sidebar h3 { font-size:11px; color:var(--faint); text-transform:uppercase; letter-spacing:.06em; padding:0 7px; }
 .live-meeting__sidebar .live-meeting__agenda li { padding:0; }
