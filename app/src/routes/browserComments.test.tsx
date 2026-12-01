@@ -194,6 +194,22 @@ describe('live meetings and action items',()=>{
   render(<LiveMeetings companyId="source"/>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Open meeting'}));await user.click(screen.getByRole('button',{name:'Next'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'select',index:3})))
   expect(screen.queryByRole('button',{name:/Rock review/})).toBeNull()
  })
+ it('shows the next meeting section before the server saves the selection',async()=>{
+  state.current.liveMeetings=true
+  const session={...live(),hostId:'a',joined:true,canControl:true}
+  api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()})
+  let finish!: (value:typeof session)=>void
+  api.liveSessionAction.mockImplementation(()=>new Promise(resolve=>{finish=resolve}))
+  render(<LiveMeetings companyId="source"/>);const user=userEvent.setup()
+  await user.click(await screen.findByRole('button',{name:'Open meeting'}))
+  const panel=within(await screen.findByRole('region',{name:'Current meeting section'}))
+  expect(panel.getByRole('heading',{name:'Segue'})).toBeTruthy()
+  await user.click(screen.getByRole('button',{name:'Next'}))
+  expect(panel.getByRole('heading',{name:'Headlines',level:2})).toBeTruthy()
+  expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'select',index:1}))
+  finish({...session,activeIndex:1,rev:2,serverNow:Date.now()})
+  await waitFor(()=>expect(panel.getByRole('heading',{name:'Headlines',level:2})).toBeTruthy())
+ })
  it.each(['headlines','todos','scorecard','ids','conclude'])('renders only the selected %s review panel',async section=>{
   render(<L10 embedded section={section}/>);const panel=within(await screen.findByRole('region',{name:'Current meeting section'}));await waitFor(()=>expect(panel.getAllByRole('heading')).toHaveLength(section==='headlines'?3:1));expect(screen.queryByRole('heading',{name:'Team scorecard and review lists'})).toBeNull()
  })

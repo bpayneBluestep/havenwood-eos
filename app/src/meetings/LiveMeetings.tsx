@@ -44,8 +44,20 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,fi
  useEffect(()=>{if(!liveMeetings)return;mounted.current=true;setSessions([]);setSelected(null);setError('');++version.current;void readSessions();return()=>{mounted.current=false;++version.current}},[companyId,meetingId,date,liveMeetings,readSessions])
  useVisiblePolling(readSessions,3000,liveMeetings)
  async function act(command:string,session?:LiveSessionView,extra:Record<string,unknown>={}){
-  if(writing.current)return;writing.current=true;const ticket=++version.current;setBusy(true);setError('')
-  try{const result=await liveSessionAction({companyId,meetingId,date,command,sessionId:session?.id,rev:session?.rev,...extra});if(!mounted.current||ticket!==version.current)return;offset.current=result.serverNow-Date.now();setSessions(rows=>[result,...rows.filter(row=>row.id!==result.id)]);setSelected(result.id)}catch(error){if(mounted.current)setError((error as Error).message)}finally{writing.current=false;if(mounted.current)setBusy(false)}
+  if(writing.current)return
+  let targetIndex:number|undefined
+  if(command==='next'&&session)targetIndex=session.activeIndex+1
+  else if(command==='select'&&typeof extra.index==='number')targetIndex=extra.index
+  const changesSection=!!session&&typeof targetIndex==='number'&&Number.isInteger(targetIndex)&&targetIndex>=0&&targetIndex<session.sections.length&&targetIndex!==session.activeIndex
+  let optimisticSession:LiveSessionView|undefined
+  if(changesSection&&session){
+   const now=Date.now()+offset.current
+   const sections=session.sections.map((section,index)=>index===session.activeIndex&&session.status==='running'?{...section,spentMs:liveSectionMs(session,index,now)}:section)
+   optimisticSession={...session,sections,activeIndex:targetIndex as number,activeStartedAt:session.status==='running'?now:null}
+   setSessions(rows=>rows.map(row=>row.id===session.id?optimisticSession!:row))
+  }
+  writing.current=true;const ticket=++version.current;setBusy(true);setError('')
+  try{const result=await liveSessionAction({companyId,meetingId,date,command,sessionId:session?.id,rev:session?.rev,...extra});if(!mounted.current||ticket!==version.current)return;offset.current=result.serverNow-Date.now();setSessions(rows=>[result,...rows.filter(row=>row.id!==result.id)]);setSelected(result.id)}catch(error){if(mounted.current){if(changesSection&&session)setSessions(rows=>rows.map(row=>row.id===session.id?session:row));setError((error as Error).message)}}finally{writing.current=false;if(mounted.current)setBusy(false)}
  }
  async function callTangent(session:LiveSessionView){
   if(tangentBusy)return
