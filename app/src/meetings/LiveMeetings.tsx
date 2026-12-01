@@ -21,6 +21,7 @@ import type {MeetingType} from '../../../platform/meetingTypes'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {reconcileSessions} from './sessionSnapshot'
 import michaelWave from './michael-wave.jpg'
+import michaelWink from './michael-wink.jpg'
 import './live.css'
 function MeetingControlIcon({kind}:{kind:'pause'|'play'|'back'|'next'}) {
  return <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">{kind==='pause'?<><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></>:kind==='play'?<path d="M7 4v16l13-8z"/>:kind==='back'?<><rect x="4" y="4" width="3" height="16" rx="1"/><path d="M20 4v16L8 12z"/></>:<><path d="M4 4v16l12-8z"/><rect x="17" y="4" width="3" height="16" rx="1"/></>}</svg>
@@ -146,7 +147,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,fi
  {tangentAlert&&<div key={'alert-'+tangentAlert.id} className="live-meeting__alert" role="alert" aria-live="assertive"><strong>Tangent called.</strong><PersonName name={tangentAlert.name}/><button className="btn btn--sm" aria-label="Dismiss tangent alert" onClick={()=>setTangentAlert(null)}>Dismiss</button></div>}
  {sidebar?createPortal(<><LiveMeetingAttendees session={session} roster={roster} serverOffset={offset.current} unavailable={presenceUnavailable}/>{agendaView}</>,sidebar):<><LiveMeetingAttendees session={session} roster={roster} serverOffset={offset.current} unavailable={presenceUnavailable}/>{agendaView}</>}
  <LiveSectionContext.Provider value={sectionContext}><div className="live-meeting__content">
- {currentKind==='conclude'&&<figure className="live-meeting__celebration"><img src={michaelWave} alt="Michael Scott waving"/></figure>}
+ {currentKind==='conclude'&&<figure className="live-meeting__celebration"><img src={michaelWave} alt="Michael Scott waves, then winks"/><img className="live-meeting__wink" src={michaelWink} alt="" aria-hidden="true"/></figure>}
  {session.supersededBy&&<p className="muted">This earlier session was superseded. Its recorded history is retained.</p>}
  {active?.prompt&&currentKind!=='notes'&&<p className="live-meeting__prompt">{active.prompt}</p>}
  {currentKind==='notes'&&<div className="card card__body"><h2>{currentLabel}</h2><p className="muted">{active?.prompt || 'Use this time for the discussion.'}</p></div>}
