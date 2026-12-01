@@ -86,3 +86,5 @@ Vision & Plan shows Mission, Core Values, and BHAG before the 3-Year Plan. Plan 
 Scorecard red badges show the full consecutive off-goal count from saved history, including periods outside the displayed range. Empty and unscored periods are skipped. A green period ends the run. The badge starts at three scored periods.
 
 Scorecard rows show consecutive green periods from saved history when the current period is on goal. Green and red streak counts use the full history, apply each period’s goal, and skip empty or unscored periods. Green streaks appear from one period. Red escalation starts at three periods.
+
+Issue lists default to Importance, with highest importance first. New and permanent issues keep independent filters and sort controls. Select Importance again to reverse the order.

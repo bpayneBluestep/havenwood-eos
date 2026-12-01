@@ -31,7 +31,7 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{em
   const {company,team,teams,me,nameOf,companies,meetingWorkflow}=useApp()
   const targetCompanyId=companyId||company.id
   const targetTeam=teams?.[targetCompanyId]||(targetCompanyId===company.id?team:[])
-  const [sectionFilters,setSectionFilters]=useState<Record<string,{owner:string;team:string;sort:string}>>({permanent:{owner:'',team:'',sort:'manual'},new:{owner:'',team:'',sort:'manual'}})
+  const [sectionFilters,setSectionFilters]=useState<Record<string,{owner:string;team:string;sort:string}>>({permanent:{owner:'',team:'',sort:'importance'},new:{owner:'',team:'',sort:'importance'}})
   const [newPermanent,setNewPermanent]=useState(false)
   const [inlineId, setInlineId] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
