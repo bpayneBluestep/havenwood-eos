@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {validateSourceUrl,assignedTeams,validateAssignments,canViewMeasurable,planSections,orderMeasurables,withTeamSection,alignScorePeriods} from './scorecardModel'
+import {validateSourceUrl,assignedTeams,validateAssignments,canViewMeasurable,planSections,orderMeasurables,withTeamSection,alignScorePeriods,consecutiveRedPeriods,redPeriodLabel} from './scorecardModel'
 describe('scorecard source links',()=>{
  it('accepts plain http and https links',()=>{expect(validateSourceUrl(' https://example.com/report?week=1#source ')).toBe('https://example.com/report?week=1#source');expect(validateSourceUrl('http://example.com')).toBe('http://example.com');expect(validateSourceUrl('')).toBe('')})
  it.each(['javascript:alert(1)','data:text/html,example','file:///tmp/example','//example.com','https://example.com/with spaces','https://user:password@example.com','https://'])('rejects unsafe or malformed source %s',value=>{expect(()=>validateSourceUrl(value)).toThrow()})
@@ -41,5 +41,35 @@ describe('shared score calendars',()=>{
  it('keeps the source score key when displaying periods from another team calendar',()=>{
   const cells=[{periodKey:'2026-Q3',value:12},{periodKey:'2026-Q4',value:15}]
   expect(alignScorePeriods(cells,['2026-Q2','2026-Q3'])).toEqual([{periodKey:'2026-Q2',scorePeriodKey:'2026-Q3',value:12},{periodKey:'2026-Q3',scorePeriodKey:'2026-Q4',value:15}]);expect(cells[0].periodKey).toBe('2026-Q3')
+ })
+})
+
+
+describe('full scorecard red streak', () => {
+ const status = (_period: string, value: unknown) => value === null || value === undefined || value === '' ? 'empty' : Number(value) >= 10 ? 'green' : 'red'
+ const history = (count: number) => Object.fromEntries(Array.from({length:count}, (_,i) => [`${2000+Math.floor(i/52)}-W${String(i%52+1).padStart(2,'0')}`,{v:5}]))
+ it.each([3,4,10,100])('counts %i red weeks beyond the display range', count => {
+  expect(consecutiveRedPeriods(history(count),'2030-W01',status)).toBe(count)
+  expect(redPeriodLabel(count,'weekly')).toBe(`${count} weeks red`)
+ })
+ it('stops at the latest green period and ignores future and other-cadence entries', () => {
+  expect(consecutiveRedPeriods({'2025-W52':{v:5},'2026-W01':{v:10},'2026-W02':{v:5},'2026-W03':{v:5},'2026-W04':{v:5},'2026-01':{v:0}},'2026-W03',status)).toBe(2)
+ })
+ it('skips empty and unscored periods, including the unfinished current week', () => {
+  const values={'2026-W01':{v:5},'2026-W02':{v:null},'2026-W03':{v:5},'2026-W04':{v:''},'2026-W05':{v:5},'2026-W06':null}
+  expect(consecutiveRedPeriods(values,'2026-W06',status)).toBe(3)
+  expect(consecutiveRedPeriods(values,'2026-W06',(key,value)=>key==='2026-W03'?'none':status(key,value))).toBe(2)
+ })
+ it('evaluates each period against its own goal', () => {
+  const values={'2026-W01':{v:5},'2026-W02':{v:5},'2026-W03':{v:5}}
+  expect(consecutiveRedPeriods(values,'2026-W03',(key,value)=>Number(value)>=(key==='2026-W02'?4:10)?'green':'red')).toBe(1)
+ })
+ it('handles short and empty histories and all supported cadences', () => {
+  expect(consecutiveRedPeriods({},'2026-W01',status)).toBe(0)
+  expect(consecutiveRedPeriods(history(2),'2030-W01',status)).toBe(2)
+  for(const [cadence,keys,label] of [ ['monthly',['2025-12','2026-01','2026-02'],'3 months red'], ['quarterly',['2025-Q4','2026-Q1','2026-Q2'],'3 quarters red'], ['annual',['2024','2025','2026'],'3 years red']] as const) {
+   expect(consecutiveRedPeriods(Object.fromEntries(keys.map(key=>[key,{v:5}])),keys[2],status)).toBe(3)
+   expect(redPeriodLabel(3,cadence)).toBe(label)
+  }
  })
 })

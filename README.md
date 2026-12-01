@@ -82,3 +82,5 @@ The server stores each session and each participant separately in existing EOS M
 Milestone date edits now save automatically after a short typing delay or when the field loses focus. Save and Cancel buttons are removed from this shared editor. Failed edits remain visible with an error. The Action Items page uses reversible Date and Name sorting buttons, and its titles use regular weight. My 90 is labeled My Dashboard.
 
 Vision & Plan shows Mission, Core Values, and BHAG before the 3-Year Plan. Plan editors store Revenue, Profit, Margin, and custom targets with an explicit one-year or three-year horizon. Existing Revenue, Profit, and Margin lines in the three-year vision move into three-year targets when the plan is saved. Older targets without a horizon remain one-year targets.
+
+Scorecard red badges show the full consecutive off-goal count from saved history, including periods outside the displayed range. Empty and unscored periods are skipped. A green period ends the run. The badge starts at three scored periods.
