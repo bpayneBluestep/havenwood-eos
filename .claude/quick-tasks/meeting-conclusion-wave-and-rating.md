@@ -24,9 +24,9 @@ Headline rows use a fixed `Open Link` label while the detail view uses the saved
 
 ## Verification
 
-The production SPA build passes, and `git diff --check` passes. No tests were run. The live Headlines page now serves the new bundle and shows its saved custom link label. The meeting image animation and rating behavior were not exercised in a live session. Check those behaviors after deployment.
+The production SPA build passes, and `git diff --check` passes. No tests were run. The live site serves the updated bundle. The wave and wink sequence and rating behavior were not exercised in a live meeting.
 
 ## Notes
 
-ImageGen removed the title and subtitle from the supplied image. The optimized project asset is `app/src/meetings/michael-wave.jpg`.
+ImageGen removed the title and subtitle from the supplied image. The optimized open-eye frame is `app/src/meetings/michael-wave.jpg`; the wink frame is `app/src/meetings/michael-wink.jpg`.
 
