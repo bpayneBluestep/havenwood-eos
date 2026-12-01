@@ -12,6 +12,7 @@ import {
 import { DropToIssueModal } from '../components/DropToIssue'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
+import {reconcileRowsSnapshot} from '../lib/reconcileRows'
 
 /*
  * The scorecard is a GRID, not cards: rows are measurables, columns are the last
@@ -22,13 +23,13 @@ import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectio
  * The latest period is next to the measurable column. Cells follow the same
  * period sequence as the headings.
  */
-export default function Scorecard({embedded=false,ownedOnly=false,companyId}:{embedded?:boolean;ownedOnly?:boolean;companyId?:string}) {
+export default function Scorecard({embedded=false,ownedOnly=false,companyId,initialData}:{embedded?:boolean;ownedOnly?:boolean;companyId?:string;initialData?:SC}) {
   const { company:activeCompany, companies,team:currentTeam,teams,me,scorecardEditing } = useApp()
   const targetCompanyId=companyId||activeCompany.id
   const company=companies.find(item=>item.id===targetCompanyId)||activeCompany
   const team=teams?.[targetCompanyId]||(targetCompanyId===activeCompany.id?currentTeam:[])
   const [cadence, setCadence] = useState('weekly')
-  const [sc, setSc] = useState<SC | null>(null)
+  const [sc, setSc] = useState<SC | null>(()=>initialData||null)
   const [err, setErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<Measurable | 'new' | null>(null)
   const [sectionsOpen, setSectionsOpen] = useState(false)
@@ -38,15 +39,17 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId}:{em
   const preloadInactive=useLiveSectionPreload()
   const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
 
+  useEffect(()=>{if(embedded&&initialData)setSc(previous=>reconcileRowsSnapshot(previous,initialData))},[embedded,initialData])
+
   const load = useCallback(() => {
     setErr(null)
     getScorecard(targetCompanyId, cadence, 13)
-      .then(setSc)
+      .then(result=>setSc(previous=>reconcileRowsSnapshot(previous,result)))
       .catch(e => setErr(e.message))
   }, [targetCompanyId, cadence])
 
-  useEffect(() => { if(!embedded){setSc(null);load()}else if(preloadAtMount)load() }, [load,embedded,preloadAtMount])
-  useVisiblePolling(load,10000,embedded&&sectionActive)
+  useEffect(() => { if(!embedded){setSc(null);load()}else if(preloadAtMount&&!initialData)load() }, [load,embedded,preloadAtMount,initialData])
+  useVisiblePolling(load,10000,embedded&&sectionActive,!initialData)
 
   const periods = newestPeriods(sc?.periods || [])
   const cadences = company.settings.scorecardCadences?.length ? company.settings.scorecardCadences : ['weekly']

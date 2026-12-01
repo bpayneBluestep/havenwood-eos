@@ -11,6 +11,7 @@ import TangentFireworks from './TangentFireworks'
 import {Modal,PersonName} from '../lib/ui'
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {getLiveSessions,liveSessionAction,getMeetingTypes,sendMeetingPresence} from '../api'
+import type {L10 as L10Data} from '../api'
 import {useApp} from '../state'
 import {clockText} from './model'
 import {liveSectionMs,liveTotalMs} from '../../../platform/liveSessionModel'
@@ -26,6 +27,7 @@ function MeetingControlIcon({kind}:{kind:'pause'|'play'|'back'|'next'}) {
 export default function LiveMeetings({companyId,meetingId,date,onActiveChange,fixedMeetingTypeId,requestedSessionId}:{requestedSessionId?:string;fixedMeetingTypeId?:string;companyId:string;meetingId?:string;date?:string;onActiveChange?:(active:boolean)=>void}) {
  const {me,liveMeetings,teams,team,company,multiCompany}=useApp()
  const [sessions,setSessions]=useState<LiveSessionView[]>([]),[selected,setSelected]=useState<string|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ const [meetingData,setMeetingData]=useState<{sessionId:string;data:L10Data}|null>(null)
  const [meetingTypes,setMeetingTypes]=useState<MeetingType[]>(defaultMeetingTypes),[meetingTypeId,setMeetingTypeId]=useState(fixedMeetingTypeId || (meetingId?'one-on-one':'l10')),[teamBusy,setTeamBusy]=useState(false),[showRecaps,setShowRecaps]=useState(false)
  useEffect(()=>{let active=true;void getMeetingTypes(companyId).then(catalog=>{if(active)setMeetingTypes(catalog.types)}).catch(()=>{});return()=>{active=false}},[companyId])
  const [viewedIndex,setViewedIndex]=useState<number|null>(null)
@@ -64,6 +66,8 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,fi
   if(target.joined||target.status==='ended')setSelected(target.id);else void act('join',target)
  },[requestedSessionId,sessions,companyId])
  const session=sessions.find(row=>row.id===selected)
+ const onMeetingDataLoaded=useCallback((data:L10Data)=>{if(!session)return;setMeetingData(current=>current?.sessionId===session.id&&current.data===data?current:{sessionId:session.id,data})},[session?.id])
+ const teamMeetingData=meetingData&&meetingData.sessionId===session?.id?meetingData.data:null
  useEffect(()=>setMeetingActivityScope(session?.joined&&session.status!=='ended'?{companyId,sessionId:session.id}:null),[companyId,session?.id,session?.joined,session?.status])
  const [presenceUnavailable,setPresenceUnavailable]=useState(false)
  useEffect(()=>{
@@ -124,8 +128,8 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,fi
  {active?.prompt&&currentKind!=='notes'&&<p className="live-meeting__prompt">{active.prompt}</p>}
  {currentKind==='notes'&&<div className="card card__body"><h2>{currentLabel}</h2><p className="muted">{active?.prompt || 'Use this time for the discussion.'}</p></div>}
  {(!meetingId||session.teamContent)?<>
-  <div hidden={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'}><L10 key={companyId} companyId={companyId} embedded pollActive={currentKind!=='ids'&&currentKind!=='vision'&&currentKind!=='notes'} section={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'segue':currentKind} sectionLabel={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'Segue':currentLabel} sectionNumber={reviewIndex+1}/></div>
-  <div hidden={currentKind!=='ids'}><Issues key={companyId} companyId={companyId} embedded headingLabel={currentLabel}/></div>
+  <div hidden={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'}><L10 key={companyId+session.id} companyId={companyId} embedded seedSections onDataLoaded={onMeetingDataLoaded} pollActive={currentKind!=='ids'&&currentKind!=='vision'&&currentKind!=='notes'} section={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'segue':currentKind} sectionLabel={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'Segue':currentLabel} sectionNumber={reviewIndex+1}/></div>
+  <div hidden={currentKind!=='ids'}>{teamMeetingData&&<Issues key={companyId+session.id} companyId={companyId} embedded headingLabel={currentLabel} initialRows={teamMeetingData.issues}/>}</div>
   <div hidden={currentKind!=='vision'}><L10 key={`vision:${companyId}`} companyId={companyId} embedded section="vision" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/></div>
  </>:currentKind==='rocks'?<L10 companyId={companyId} embedded section="rocks" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/>:currentKind==='vision'?<L10 companyId={companyId} embedded section="vision" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/>:null}
  {meetingId && !session.teamContent && currentKind!=='rocks' && <p className="muted">Review this meeting's {currentLabel.toLowerCase()} using the private follow-ups below.</p>}

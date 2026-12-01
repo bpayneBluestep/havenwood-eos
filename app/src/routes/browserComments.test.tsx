@@ -172,17 +172,17 @@ describe('live meetings and action items',()=>{
    const session={...live(),hostId:'a',joined:true,canControl:true}
    api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()})
    api.liveSessionAction.mockResolvedValue({...session,activeIndex:1,rev:2})
-   api.getHeadlines.mockResolvedValue({rows:[{id:'headline',body:'Example team headline',createdByName:'Owner A',createdAt:'2026-11-12',type:'customer',readDate:null}]});const review=await api.getL10();api.getL10.mockResolvedValue({...review,headlines:[],issues:[baseIssue]})
+   const headline={id:'headline',body:'Example team headline',createdByName:'Owner A',createdAt:'2026-11-12',type:'customer' as const,readDate:null};api.getHeadlines.mockResolvedValue({rows:[headline]});const review=await api.getL10();api.getL10.mockResolvedValue({...review,headlines:[headline],issues:[baseIssue]})
    render(<LiveMeetings companyId="source"/>);const user=userEvent.setup()
    await user.click(await screen.findByRole('button',{name:'Open meeting'}))
    const sidebar=within(slot);expect(sidebar.getAllByRole('button').map(button=>button.textContent?.split('0:00')[0])).toHaveLength(6)
    expect(sidebar.getByRole('complementary',{name:'Meeting agenda'})).toBeTruthy()
    const panel=within(await screen.findByRole('region',{name:'Current meeting section'}))
    expect(panel.getByRole('heading',{name:'Segue'})).toBeTruthy();expect(screen.getAllByText('Example team headline').every(node=>node.closest('[hidden]'))).toBe(true);expect(screen.getAllByText('Zulu issue').every(node=>node.closest('[hidden]'))).toBe(true)
-   await waitFor(()=>{expect(api.getScorecard).toHaveBeenCalled();expect(api.getRocks).toHaveBeenCalled();expect(api.getTodos).toHaveBeenCalled();expect(api.getIssues).toHaveBeenCalled()})
+   await waitFor(()=>expect(api.getL10).toHaveBeenCalledWith('source'));expect(api.getScorecard).not.toHaveBeenCalled();expect(api.getRocks).not.toHaveBeenCalled();expect(api.getTodos).not.toHaveBeenCalled();expect(api.getIssues).not.toHaveBeenCalled()
    const loadedMeetingDataCalls=api.getL10.mock.calls.length, loadedHeadlines=api.getHeadlines.mock.calls.length, loadedRocks=api.getRocks.mock.calls.length, loadedTodos=api.getTodos.mock.calls.length, loadedScorecard=api.getScorecard.mock.calls.length, loadedIssues=api.getIssues.mock.calls.length
    await user.click(screen.getByRole('button',{name:'Next'}))
-   expect(await panel.findByRole('heading',{name:'Headlines'})).toBeTruthy();await waitFor(()=>expect(api.getHeadlines.mock.calls.length).toBeGreaterThan(loadedHeadlines));expect(panel.getByText('Example team headline')).toBeTruthy();expect(panel.queryByRole('heading',{name:'Segue'})).toBeNull();expect(screen.getAllByText('Zulu issue').every(node=>node.closest('[hidden]'))).toBe(true);expect(api.getL10).toHaveBeenCalledTimes(loadedMeetingDataCalls);expect(api.getRocks).toHaveBeenCalledTimes(loadedRocks);expect(api.getTodos).toHaveBeenCalledTimes(loadedTodos);expect(api.getScorecard).toHaveBeenCalledTimes(loadedScorecard);expect(api.getIssues).toHaveBeenCalledTimes(loadedIssues)
+   expect(await panel.findByRole('heading',{name:'Headlines'})).toBeTruthy();expect(panel.getByText('Example team headline')).toBeTruthy();expect(panel.queryByRole('heading',{name:'Segue'})).toBeNull();expect(screen.getAllByText('Zulu issue').every(node=>node.closest('[hidden]'))).toBe(true);expect(api.getL10).toHaveBeenCalledTimes(loadedMeetingDataCalls);expect(api.getHeadlines).toHaveBeenCalledTimes(loadedHeadlines);expect(api.getRocks).toHaveBeenCalledTimes(loadedRocks);expect(api.getTodos).toHaveBeenCalledTimes(loadedTodos);expect(api.getScorecard).toHaveBeenCalledTimes(loadedScorecard);expect(api.getIssues).toHaveBeenCalledTimes(loadedIssues)
    expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'select',index:1}));expect(api.getL10).toHaveBeenCalledWith('source')
    expect(screen.queryByRole('button',{name:'All meetings'})).toBeNull()
   } finally {cleanup();slot.remove()}
@@ -232,12 +232,12 @@ describe('live meetings and action items',()=>{
   render(<LiveMeetings companyId="source"/>);await userEvent.setup().click(await screen.findByRole('button',{name:'Open meeting'}));expect(screen.queryByText('Tangent called.')).toBeNull()
  })
  it('uses normal Issues controls and collapsed details inside the active meeting',async()=>{
-  state.current.liveMeetings=true;api.getLiveSessions.mockResolvedValue({sessions:[{...live(),activeIndex:4,joined:true}],serverNow:Date.now()})
+  state.current.liveMeetings=true;const review=await api.getL10();api.getL10.mockResolvedValue({...review,issues:[baseIssue,{...baseIssue,id:'two',title:'Alpha issue',ownerId:'a',createdDate:'2026-11-10'}]});api.getLiveSessions.mockResolvedValue({sessions:[{...live(),activeIndex:4,joined:true}],serverNow:Date.now()})
   render(<LiveMeetings companyId="source"/>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Open meeting'}))
   await screen.findByRole('button',{name:'Edit issue Zulu issue'})
   const sort=within(within(screen.getByRole('region',{name:'New issues'})).getByRole('group',{name:'Sort issues'}));expect(sort.getAllByRole('button').map(button=>button.textContent)).toEqual(['Importance','Date','Name'])
-  expect(screen.getAllByText('Example issue description')[0].closest('[hidden]')).toBeTruthy()
-  await user.click(screen.getAllByRole('button',{name:'Show details'})[0]);expect(screen.getAllByText('Example issue description')[0].closest('[hidden]')).toBeNull()
+  expect(screen.getAllByText('Example issue description').some(node=>node.closest('[hidden]'))).toBe(true)
+  await user.click(screen.getAllByRole('button',{name:'Show details'})[0]);expect(screen.getAllByText('Example issue description').some(node=>!node.closest('[hidden]'))).toBe(true)
   await user.click(sort.getByRole('button',{name:'Name'}));expect(screen.getAllByRole('button',{name:/^Edit issue /})[0].textContent).toBe('Alpha issue')
   await user.click(sort.getByRole('button',{name:'Name'}));expect(screen.getAllByRole('button',{name:/^Edit issue /})[0].textContent).toBe('Zulu issue')
  })
@@ -279,7 +279,7 @@ describe('Rocks agenda content',()=>{
   const review=await api.getL10();api.getL10.mockClear();api.getL10.mockResolvedValue({...review,rocks:[rock]})
   const sections=[{id:'rock-review',kind:'rocks',label:'Quarterly Rocks',minutes:5,spentMs:0},{id:'finish',kind:'conclude',label:'Conclusion',minutes:5,spentMs:0}]
   const session={id:'rocks-session',companyId:'meeting-team',meetingId:meetingId || '',date:'2026-11-12',meetingTypeId:'custom',title:'Example meeting',hostId:'a',hostName:'Owner A',status:'running',activeIndex:0,activeStartedAt:Date.now(),startedAt:Date.now(),endedAt:null,sections,rev:1,participants:[],joined:true,canControl:true,serverNow:Date.now()}
-  api.getLiveSessions.mockResolvedValue({serverNow:Date.now(),sessions:[session]});render(<LiveMeetings companyId="meeting-team" meetingId={meetingId} date={meetingId?'2026-11-12':undefined}/>);await userEvent.setup().click(await screen.findByRole('button',{name:'Open meeting'}));await screen.findByText('Example Rock');expect(screen.getByRole('heading',{name:'Quarterly Rocks',level:2})).toBeTruthy();expect(api.getL10).toHaveBeenCalledWith('meeting-team');await waitFor(()=>expect(api.getRocks.mock.calls.some(([id])=>id==='meeting-team')).toBe(true));if(meetingId){expect(api.getHeadlines).not.toHaveBeenCalled();expect(api.getTodos).not.toHaveBeenCalled();expect(api.getScorecard).not.toHaveBeenCalled();expect(api.getIssues).not.toHaveBeenCalled()}else{await waitFor(()=>{expect(api.getHeadlines.mock.calls.some(([id])=>id==='meeting-team')).toBe(true);expect(api.getTodos.mock.calls.some(([id])=>id==='meeting-team')).toBe(true);expect(api.getScorecard.mock.calls.some(([id])=>id==='meeting-team')).toBe(true);expect(api.getIssues.mock.calls.some(([id])=>id==='meeting-team')).toBe(true)})}
+  api.getLiveSessions.mockResolvedValue({serverNow:Date.now(),sessions:[session]});render(<LiveMeetings companyId="meeting-team" meetingId={meetingId} date={meetingId?'2026-11-12':undefined}/>);await userEvent.setup().click(await screen.findByRole('button',{name:'Open meeting'}));await screen.findByText('Example Rock');expect(screen.getByRole('heading',{name:'Quarterly Rocks',level:2})).toBeTruthy();expect(api.getL10).toHaveBeenCalledWith('meeting-team');if(meetingId){await waitFor(()=>expect(api.getRocks.mock.calls.some(([id])=>id==='meeting-team')).toBe(true));expect(api.getHeadlines).not.toHaveBeenCalled();expect(api.getTodos).not.toHaveBeenCalled();expect(api.getScorecard).not.toHaveBeenCalled();expect(api.getIssues).not.toHaveBeenCalled()}else{expect(api.getHeadlines).not.toHaveBeenCalled();expect(api.getTodos).not.toHaveBeenCalled();expect(api.getScorecard).not.toHaveBeenCalled();expect(api.getIssues).not.toHaveBeenCalled();expect(api.getRocks).not.toHaveBeenCalled()}
  })
 })
 

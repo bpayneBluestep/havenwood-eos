@@ -17,6 +17,7 @@ import {
 import { DropToIssueModal } from '../components/DropToIssue'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
+import {reconcileRows} from '../lib/reconcileRows'
 import AssignedTeamsField from '../components/AssignedTeamsField'
 
 /*
@@ -24,7 +25,7 @@ import AssignedTeamsField from '../components/AssignedTeamsField'
  * Status follows milestone completion and overdue dates. Rocks without
  * milestones retain their owner's status.
  */
-export default function Rocks({embedded=false,companyId}:{embedded?:boolean;companyId?:string}) {
+export default function Rocks({embedded=false,companyId,initialRows}:{embedded?:boolean;companyId?:string;initialRows?:Rock[]}) {
   const { company:activeCompany,companies, team:currentTeam, teams, me } = useApp()
   const targetCompanyId=companyId||activeCompany.id
   const company=companies.find(item=>item.id===targetCompanyId)||activeCompany
@@ -33,7 +34,7 @@ export default function Rocks({embedded=false,companyId}:{embedded?:boolean;comp
   const [view, setView] = useState<'list' | 'board'>('list')
   const [scope, setScope] = useState<RockScope>('own')
   const [counts, setCounts] = useState<RockScopeCounts | null>(null)
-  const [rows, setRows] = useState<Rock[] | null>(null)
+  const [rows, setRows] = useState<Rock[] | null>(()=>initialRows||null)
   const [board, setBoard] = useState<{ columns: { quarterKey: string; rows: Rock[] }[] } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<Rock | 'new' | null>(null)
@@ -45,13 +46,15 @@ export default function Rocks({embedded=false,companyId}:{embedded?:boolean;comp
   const preloadInactive=useLiveSectionPreload()
   const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
 
+  useEffect(()=>{if(embedded&&initialRows)setRows(previous=>reconcileRows(previous,initialRows))},[embedded,initialRows])
+
   const load = useCallback(async () => {
     const version=++requestVersion.current
     setErr(null)
     try {
       if (view === 'list') {
         const result=await getRocks(targetCompanyId, undefined, false, scope)
-        if(version===requestVersion.current){setRows(result.rows);setCounts(result.counts)}
+        if(version===requestVersion.current){setRows(previous=>reconcileRows(previous,result.rows));setCounts(result.counts)}
       } else {
         const result=await getRocksBoard(targetCompanyId, undefined, scope)
         if(version===requestVersion.current)setBoard(result)
@@ -59,8 +62,8 @@ export default function Rocks({embedded=false,companyId}:{embedded?:boolean;comp
     } catch(e) {if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
   }, [targetCompanyId, view, scope])
 
-  useEffect(() => { if(!embedded){setRows(null);setBoard(null);void load()}else if(preloadAtMount){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount])
-  useVisiblePolling(load,10000,embedded&&sectionActive)
+  useEffect(() => { if(!embedded){setRows(null);setBoard(null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows])
+  useVisiblePolling(load,10000,embedded&&sectionActive,!initialRows)
 
   const quarter = company.periods.quarter
   const displayRows = rows?.map(rock => ({...rock, status: rockStatus(rock, today)}))

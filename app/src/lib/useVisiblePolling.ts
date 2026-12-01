@@ -10,6 +10,7 @@ export function useVisiblePolling(
   read: () => void | Promise<unknown>,
   intervalMs: number,
   enabled = true,
+  immediate = true,
 ): void {
   const readRef = useRef(read)
   readRef.current = read
@@ -36,7 +37,7 @@ export function useVisiblePolling(
       if (document.visibilityState !== 'hidden') void run()
     }
 
-    void run()
+    if (immediate) void run()
     const timer = window.setInterval(() => void run(), intervalMs)
     document.addEventListener('visibilitychange', onVisibilityChange)
 
@@ -45,5 +46,5 @@ export function useVisiblePolling(
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [enabled, intervalMs, read])
+  }, [enabled, intervalMs, immediate, read])
 }

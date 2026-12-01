@@ -18,6 +18,7 @@ import type {ItemRecurrence} from '../../../platform/itemRecurrence'
 import {recurrenceLabel} from '../../../platform/itemRecurrence'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
+import {reconcileRows} from '../lib/reconcileRows'
 
 /*
  * A ranked list you can drag. Short-term is what the weekly L10 works through;
@@ -26,7 +27,7 @@ import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectio
  * IDS — Identify, Discuss, Solve — is a discipline, not a data structure. What
  * the software owes it is: an order, and a solve action whose output is a To-Do.
  */
-function Issues({embedded=false,headingLabel='Issues',companyId}:{embedded?:boolean;headingLabel?:string;companyId?:string}) {
+function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{embedded?:boolean;headingLabel?:string;companyId?:string;initialRows?:Issue[]}) {
   const {company,team,teams,me,nameOf,companies,meetingWorkflow}=useApp()
   const targetCompanyId=companyId||company.id
   const targetTeam=teams?.[targetCompanyId]||(targetCompanyId===company.id?team:[])
@@ -37,7 +38,7 @@ function Issues({embedded=false,headingLabel='Issues',companyId}:{embedded?:bool
   const ownerName = (issue: Issue) => firstLast({name: issue.ownerName || nameOf(issue.ownerId)})
   const [term, setTerm] = useState<'short' | 'long'>('short')
   const [showSolved, setShowSolved] = useState(false)
-  const [rows, setRows] = useState<Issue[] | null>(null)
+  const [rows, setRows] = useState<Issue[] | null>(()=>initialRows||null)
   const [err, setErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<Issue | 'new' | null>(null)
   const [solving, setSolving] = useState<Issue | null>(null)
@@ -49,15 +50,17 @@ function Issues({embedded=false,headingLabel='Issues',companyId}:{embedded?:bool
   const preloadInactive=useLiveSectionPreload()
   const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
 
+  useEffect(()=>{if(embedded&&initialRows)setRows(previous=>reconcileRows(previous,initialRows))},[embedded,initialRows])
+
   const load = useCallback(async () => {
     const version=++requestVersion.current
     setErr(null)
-    try {const result=await getIssues(targetCompanyId, term, showSolved ? undefined : 'open');if(version===requestVersion.current)setRows(result.rows)}
+    try {const result=await getIssues(targetCompanyId, term, showSolved ? undefined : 'open');if(version===requestVersion.current)setRows(previous=>reconcileRows(previous,result.rows))}
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
   }, [targetCompanyId, term, showSolved])
 
-  useEffect(() => { if(!embedded){setRows(null);void load()}else if(preloadAtMount){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount])
-  useVisiblePolling(load,10000,embedded&&sectionActive&&!inlineId&&!editing&&!solving&&!linkFor)
+  useEffect(() => { if(!embedded){setRows(null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows])
+  useVisiblePolling(load,10000,embedded&&sectionActive&&!inlineId&&!editing&&!solving&&!linkFor,!initialRows)
 
   const onDrop = async (targetId: string, sort:string, sectionRows:Issue[]) => {
     const from = dragId.current

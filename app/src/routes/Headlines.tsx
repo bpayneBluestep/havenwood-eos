@@ -13,6 +13,7 @@ import type {ItemRecurrence} from '../../../platform/itemRecurrence'
 import AssignedTeamsField from '../components/AssignedTeamsField'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
+import {reconcileRows} from '../lib/reconcileRows'
 
 /*
  * One or two sentences. Good news and personnel news — the things a team should
@@ -21,11 +22,11 @@ import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectio
  * Roll-forward is free: the L10 reads unread headlines, so anything not ticked
  * simply shows up again next week. No extra state and no scheduled job.
  */
-export default function Headlines({embedded=false,companyId}:{embedded?:boolean;companyId?:string}) {
+export default function Headlines({embedded=false,companyId,initialRows}:{embedded?:boolean;companyId?:string;initialRows?:Headline[]}) {
   const { company } = useApp()
   const targetCompanyId=companyId||company.id
   const [unreadOnly, setUnreadOnly] = useState(false)
-  const [rows, setRows] = useState<Headline[] | null>(null)
+  const [rows, setRows] = useState<Headline[] | null>(()=>initialRows||null)
   const [err, setErr] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [permanentNew,setPermanentNew]=useState(false)
@@ -56,15 +57,17 @@ export default function Headlines({embedded=false,companyId}:{embedded?:boolean;
   const preloadInactive=useLiveSectionPreload()
   const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
 
+  useEffect(()=>{if(embedded&&initialRows)setRows(previous=>reconcileRows(previous,initialRows))},[embedded,initialRows])
+
   const load = useCallback(async () => {
     const version=++requestVersion.current
     setErr(null)
-    try {const result=await getHeadlines(targetCompanyId, unreadOnly);if(version===requestVersion.current)setRows(result.rows)}
+    try {const result=await getHeadlines(targetCompanyId, unreadOnly);if(version===requestVersion.current)setRows(previous=>reconcileRows(previous,result.rows))}
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
   }, [targetCompanyId, unreadOnly])
 
-  useEffect(() => { if(!embedded){setRows(null);void load()}else if(preloadAtMount){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount])
-  useVisiblePolling(load,10000,embedded&&sectionActive)
+  useEffect(() => { if(!embedded){setRows(null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows])
+  useVisiblePolling(load,10000,embedded&&sectionActive,!initialRows)
 
   const unread = rows ? rows.filter(r => !r.readDate) : []
   const ordered=(order:string)=>[...(rows||[])].sort((a,b)=>order === 'author' ? compareNames(a.createdByName, b.createdByName) : order === 'author-desc' ? compareNames(b.createdByName, a.createdByName) : compareDates(a.createdAt, b.createdAt, order === 'newest'))

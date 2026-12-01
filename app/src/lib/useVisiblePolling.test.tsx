@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 import { useVisiblePolling } from './useVisiblePolling'
 
-function Poller({ read, interval = 1000 }: { read: () => void | Promise<unknown>; interval?: number }) {
-  useVisiblePolling(read, interval)
+function Poller({ read, interval = 1000, immediate = true }: { read: () => void | Promise<unknown>; interval?: number; immediate?: boolean }) {
+  useVisiblePolling(read, interval, true, immediate)
   return null
 }
 
@@ -29,6 +29,15 @@ describe('useVisiblePolling', () => {
     expect(read).toHaveBeenCalledTimes(1)
     await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
     expect(read).toHaveBeenCalledTimes(4)
+  })
+
+  it('can wait for the first interval after data is seeded', async () => {
+    vi.useFakeTimers()
+    const read = vi.fn()
+    render(<Poller read={read} interval={1000} immediate={false} />)
+    expect(read).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(read).toHaveBeenCalledTimes(1)
   })
 
   it('refreshes immediately when the read scope changes', () => {

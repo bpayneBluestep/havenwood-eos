@@ -19,9 +19,10 @@ import LiveSectionContext, { useLiveSectionContext } from '../meetings/LiveSecti
 const ActiveReviewSection = createContext<{id:string;label?:string;number?:number} | undefined>(undefined)
 const reviewSections = ['segue','scorecard','rocks','headlines','todos','ids','conclude']
 
-function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollActive=true}:{embedded?:boolean;section?:string;sectionLabel?:string;sectionNumber?:number;companyId?:string;pollActive?:boolean}) {
+function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollActive=true,seedSections=false,onDataLoaded}:{embedded?:boolean;section?:string;sectionLabel?:string;sectionNumber?:number;companyId?:string;pollActive?:boolean;seedSections?:boolean;onDataLoaded?:(data:L10Data)=>void}) {
   const { company, companies, nameOf } = useApp()
   const [data, setData] = useState<L10Data | null>(null)
+  const dataRef=useRef<L10Data|null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ kind: string; id: string; label: string; title: string } | null>(null)
   const [linkFor, setLinkFor] = useState<Issue | null>(null)
@@ -31,12 +32,14 @@ function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollAc
   const load = useCallback(async () => {
     const version=++requestVersion.current
     setErr(null)
-    try {const result=await getL10(companyId || company.id);if(version===requestVersion.current)setData(result)}
+    try {const result=await getL10(companyId || company.id);if(version===requestVersion.current){const previous=dataRef.current;const next=previous&&JSON.stringify(previous)===JSON.stringify(result)?previous:result;dataRef.current=next;setData(next);onDataLoaded?.(next)}}
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
-  }, [company.id,companyId])
+  }, [company.id,companyId,onDataLoaded])
 
-  useEffect(() => { if(!embedded){setData(null);void load()} return()=>{++requestVersion.current} }, [load,embedded])
-  useVisiblePolling(load,10000,embedded&&section!=='vision'&&pollActive)
+  useEffect(() => { if(!embedded){setData(null);dataRef.current=null;void load()}else if(section!=='vision'&&!data)void load();return()=>{++requestVersion.current} }, [load,embedded,section,data])
+  // The effect owns the first read. Keep the aggregate refresh slow because
+  // section views refresh their own records while the meeting is live.
+  useVisiblePolling(load,30000,embedded&&section!=='vision'&&pollActive,false)
 
   if(section==='vision'){
     const selectedTeam=companies?.find(team=>team.id===(companyId||company.id))||company
@@ -76,17 +79,17 @@ function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollAc
 
           {/* Scorecard — read the numbers. Off track drops to Issues. No discussion. */}
           <Section n={2} item={data.agenda[1]} count={data.scorecard.rows.filter(row=>!!row.ownerId?.trim()).length}>
-            <Scorecard embedded ownedOnly companyId={companyId||company.id}/>
+            <Scorecard embedded ownedOnly companyId={companyId||company.id} initialData={seedSections?data.scorecard:undefined}/>
           </Section>
 
           {/* Rock review — each owner says On Track or Off Track. No discussion. */}
           <Section n={3} item={data.agenda[2]} count={data.rocks.length}>
-            <Rocks embedded companyId={companyId||company.id}/>
+            <Rocks embedded companyId={companyId||company.id} initialRows={seedSections?data.rocks:undefined}/>
           </Section>
 
           {/* Headlines — unread only, so nothing is silently dropped. */}
           <Section n={4} item={data.agenda[3]} count={data.headlines.length}>
-            <Headlines embedded companyId={companyId||company.id}/>
+            <Headlines embedded companyId={companyId||company.id} initialRows={seedSections?data.headlines:undefined}/>
           </Section>
 
           {/* Action Items — last week's list. The 90% target is the one bit of meeting
@@ -96,7 +99,7 @@ function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollAc
             item={data.agenda[4]}
             right={<CompletionMeter done={data.todos.completed} total={data.todos.total} pct={data.todos.pct} target={data.todos.target} />}
           >
-            <Todos embedded companyId={companyId||company.id}/>
+            <Todos embedded companyId={companyId||company.id} initialRows={seedSections?data.todos.rows:undefined}/>
           </Section>
 
           {/* IDS — the meeting. Solve the top issues one at a time. */}
@@ -113,9 +116,7 @@ function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollAc
                     <div className="rowitem__main">
                       <div className="rowitem__title">
                         {issue.title}<FollowupContext item={issue}/>
-                        {issue.origin && issue.origin.kind !== 'manual' && (
-                          <span className="pill pill--muted">from {issue.origin.kind}</span>
-                        )}
+                        {issue.origin && issue.origin.kind !== 'manual' && <span className="pill pill--muted">from {issue.origin.kind}</span>}
                       </div>
                       {issue.description && <div className="rowitem__meta">{issue.description}</div>}
                     </div>
