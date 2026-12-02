@@ -170,8 +170,8 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
 }
 
 export function HeadlineForm({
-  companyId, onDone, onCancel, initial, permanentDefault=false,
-}: { companyId: string; initial?:Headline; permanentDefault?:boolean; onDone: () => void; onCancel?: () => void }) {
+  companyId, onDone, onCancel, initial, permanentDefault=false, meetingScope,
+}: { companyId: string; initial?:Headline; permanentDefault?:boolean; meetingScope?:{meetingId:string;occurrenceDate:string}; onDone: () => void; onCancel?: () => void }) {
   const {team,teams,me,companies}=useApp()
   const people=[...new Map(Object.values(teams||{current:team}).flat().map(person=>[person.id,person])).values()]
   const [ownerId,setOwnerId]=useState(initial?.ownerId||me.id)
@@ -185,18 +185,19 @@ export function HeadlineForm({
   const [sourceUrl,setSourceUrl]=useState(initial?.sourceUrl||'')
   const [sourceLabel,setSourceLabel]=useState(!initial?.sourceLabel||initial.sourceLabel==='Open source'?'Open link':initial.sourceLabel)
   const type = initial?.type||'customer'
+  const privateMeetingScope=meetingScope||(initial?.meetingId?{meetingId:initial.meetingId,occurrenceDate:initial.occurrenceDate||''}:undefined)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
   const submit = async () => {
     if (!body.trim()) { setErr('A headline needs some words.'); return }
-    if (!initial?.meetingId && !assignedTeamIds?.length) { setErr('Select at least one team where this headline can display.'); return }
+    if (!privateMeetingScope && !assignedTeamIds?.length) { setErr('Select at least one team where this headline can display.'); return }
     setBusy(true); setErr(null)
     try {
       let schedule: ItemRecurrence | null = null
       try { schedule = recurrencePayload(recurring, recurrence) }
       catch (error: any) { setErr(error.message || 'Check the recurrence settings.'); setBusy(false); return }
-      await saveHeadline({ companyId, id:initial?.id,rev:initial?.rev,body: body.trim(), details, type, permanent, recurrence: schedule, sourceUrl,sourceLabel,ownerId,ownerName,...(!initial?.meetingId ? {assignedTeamIds} : {}) }); setBody(''); onDone()
+      await saveHeadline({ companyId, id:initial?.id,rev:initial?.rev,body: body.trim(), details, type, permanent, recurrence: schedule, sourceUrl,sourceLabel,ownerId,ownerName,...(privateMeetingScope?privateMeetingScope:{assignedTeamIds}) }); setBody(''); onDone()
     }
     catch (e: any) { setErr(e.message); }
     finally { setBusy(false) }
@@ -215,7 +216,7 @@ export function HeadlineForm({
         <div className="field__hint">One or two sentences. If it needs discussion, make it an Issue.</div>
       </div>
       <div className="field"><label htmlFor="h-details">Details (optional)</label><textarea id="h-details" aria-describedby="h-details-hint" className="textarea" value={details} onChange={event=>setDetails(event.target.value)} placeholder="Add background, notes, or other details."/><span id="h-details-hint" className="field__hint">Hidden from the list. Open the headline to review these details.</span></div>
-      {!initial?.meetingId && <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy} />}
+      {!privateMeetingScope && <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy} />}
       <label className="field">Owner<OwnerPicker team={people} value={ownerId} valueName={ownerName} onChange={(id,name)=>{setOwnerId(id);setOwnerName(name)}}/></label>
       <label className="field"><span><input type="checkbox" checked={permanent} onChange={event=>setPermanent(event.target.checked)}/> Permanent review item</span></label>
       <CadenceBuilder enabled={recurring} value={recurrence} onEnabledChange={setRecurring} onChange={setRecurrence}/>

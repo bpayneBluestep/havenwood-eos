@@ -8,7 +8,7 @@ import LiveMeetings from '../meetings/LiveMeetings'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useLocation } from 'react-router-dom'
 import {
-  archiveMeeting, getMeeting, getMeetingOccurrence, markHeadlineRead, saveHeadline, saveIssue,
+  archiveMeeting, getMeeting, getMeetingOccurrence, markHeadlineRead, saveIssue,
   saveTodo, setOccurrenceAttendees, toggleTodoCompletion, solveIssue,
 } from '../api'
 import type { Meeting as MeetingT, MeetingOccurrence, Occurrence, Person } from '../api'
@@ -310,30 +310,36 @@ function IssuesCard({ occ, onChange, onError }: CardProps) {
 
 function HeadlinesCard({ occ, onChange, onError }: CardProps) {
   const [editingItem,setEditingItem]=useState<Headline|null>(null)
-  const add = async (body: string) => {
-    try { await saveHeadline({ ...where(occ), body, type: 'employee' }); onChange() } catch (e: any) { onError(e.message) }
-  }
+  const [addingPermanent,setAddingPermanent]=useState<boolean|null>(null)
+  const [detail,setDetail]=useState<Headline|null>(null)
+  const [sort,setSort]=useState('newest')
+  const [permanentSort,setPermanentSort]=useState('newest')
   const mark = async (id: string, read: boolean) => {
     try { await markHeadlineRead([id], read); onChange() } catch (e: any) { onError(e.message) }
   }
+  const isPermanent=(headline:Headline)=>headline.permanent??/PERMANENT AGENDA ITEM/i.test(headline.body)
+  const ordered=(rows:Headline[],order:string)=>[...rows].sort((a,b)=>order==='owner'?((a.ownerName||a.createdByName).localeCompare(b.ownerName||b.createdByName)):order==='owner-desc'?((b.ownerName||b.createdByName).localeCompare(a.ownerName||a.createdByName)):order==='oldest'?a.createdAt.localeCompare(b.createdAt):b.createdAt.localeCompare(a.createdAt))
+  const permanentRows=ordered(occ.headlines.filter(isPermanent),permanentSort)
+  const newRows=ordered(occ.headlines.filter(headline=>!isPermanent(headline)),sort)
+  const linkLabel=(headline:Headline)=>!headline.sourceLabel?.trim()||headline.sourceLabel.trim().toLowerCase()==='open source'?'Open link':headline.sourceLabel.trim()
+  const row=(headline:Headline)=> <div className={'headline-row rowitem--clickable'+(headline.readDate?' rowitem--done':'')} key={headline.id}>
+    <input type="checkbox" aria-label={`${headline.readDate?'Mark unread':'Mark read'}: ${headline.body}`} checked={!!headline.readDate} onChange={event=>void mark(headline.id,!event.target.checked)}/>
+    <div className="rowitem__owner"><Avatar name={headline.ownerName||headline.createdByName} id={headline.ownerId||headline.createdByName} sm/><PersonName name={headline.ownerName||headline.createdByName} id={headline.ownerId}/></div>
+    <time className="headline-date muted" dateTime={headline.createdAt?.slice(0,10)}>{headline.createdAt?fmtDate(headline.createdAt.slice(0,10)):'—'}</time>
+    <div className="rowitem__main"><div className="rowitem__title"><button className="rowitem__title-link headline-preview" onClick={()=>setDetail(headline)}>{headline.body}</button></div></div>
+    <div className="rowitem__end">{headline.sourceUrl&&/^https?:\/\//i.test(headline.sourceUrl)&&<a className="btn btn--sm" href={headline.sourceUrl} target="_blank" rel="noopener noreferrer">{linkLabel(headline)}</a>}<button className="btn btn--sm" disabled={!!headline.readOnly} onClick={()=>setEditingItem(headline)}>Edit</button></div>
+  </div>
   return (
-    <div className="card card__body--flush">
-      <div className="card__head"><h2>Headlines</h2></div>
-      <div className="rows">
-        {occ.headlines.length === 0 && <Empty title="No headlines">News for the people in this meeting.</Empty>}
-        {occ.headlines.map(h => (
-          <div className={'rowitem' + (h.readDate ? ' rowitem--done' : '')} key={h.id} {...rowEditor(()=>setEditingItem(h),!!h.readOnly)}>
-            <button className={'check' + (h.readDate ? ' check--on' : '')} onClick={() => mark(h.id, !!h.readDate)}
-              aria-label={h.readDate ? 'Mark unread' : 'Mark read'}>✓</button>
-            <div className="rowitem__main">
-              <div className="rowitem__title">{h.body}</div>
-              <div className="rowitem__meta"><span>{firstLast({ name: h.createdByName })}</span></div>
-            </div>
-          </div>
-        ))}
-      </div>
-      <QuickAdd placeholder="New headline for this meeting" onAdd={add} />
+    <div>
+      <section className="card permanent-headlines" aria-label="Permanent headlines">
+        <div className="card__head headline-ribbon"><h2>Permanent headlines</h2><label className="sort-control">Sort permanent headlines<select className="select" value={permanentSort} onChange={event=>setPermanentSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="owner">Owner A–Z</option><option value="owner-desc">Owner Z–A</option></select></label><button className="btn btn--sm" onClick={()=>setAddingPermanent(true)}>+ Permanent headline</button></div>
+        {permanentRows.length? <div className="card card__body--flush"><div className="rows">{permanentRows.map(row)}</div></div>:<p className="muted">No permanent headlines for this meeting.</p>}
+      </section>
+      <div className="card__head headline-ribbon headline-new-ribbon"><h2>New headlines</h2><label className="sort-control">Sort new headlines<select className="select" value={sort} onChange={event=>setSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="owner">Owner A–Z</option><option value="owner-desc">Owner Z–A</option></select></label><button className="btn btn--sm" onClick={()=>setAddingPermanent(false)}>+ Headline</button></div>
+      {newRows.length?<div className="card card__body--flush"><div className="rows">{newRows.map(row)}</div></div>:<div className="card"><Empty title="No headlines">News for the people in this meeting.</Empty></div>}
+      {addingPermanent!==null&&<Modal title={addingPermanent?'Permanent headline':'New headline'} onClose={()=>setAddingPermanent(null)}><HeadlineForm companyId={occ.meeting.companyId} meetingScope={where(occ)} permanentDefault={addingPermanent} onCancel={()=>setAddingPermanent(null)} onDone={()=>{setAddingPermanent(null);onChange()}}/></Modal>}
       {editingItem&&<Modal title="Edit headline" onClose={()=>setEditingItem(null)}><HeadlineForm initial={editingItem} companyId={occ.meeting.companyId} onCancel={()=>setEditingItem(null)} onDone={()=>{setEditingItem(null);onChange()}}/></Modal>}
+      {detail&&<Modal title="Headline details" onClose={()=>setDetail(null)}><p className="muted"><PersonName name={detail.createdByName}/>{detail.createdAt?` · ${fmtDate(detail.createdAt.slice(0,10))}`:''}</p><div className="detail-body">{detail.body}</div>{detail.details&&<section aria-label="Headline detail body"><h3>Details</h3><div className="detail-body" style={{whiteSpace:'pre-wrap'}}>{detail.details}</div></section>}{detail.sourceUrl&&/^https?:\/\//i.test(detail.sourceUrl)&&<a className="btn" href={detail.sourceUrl} target="_blank" rel="noopener noreferrer">{linkLabel(detail)}</a>}{!detail.readOnly&&<button className="btn" onClick={()=>{setEditingItem(detail);setDetail(null)}}>Edit headline</button>}</Modal>}
     </div>
   )
 }
