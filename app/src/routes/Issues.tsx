@@ -5,7 +5,7 @@ import IssueTeamPicker from '../components/IssueTeamPicker'
 import {compareNames, compareDates, priorityLabel, priorityLabels} from '../lib/listModel'
 import FollowupContext from '../meetings/FollowupContext'
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react'
-import { getIssues, saveIssue, rankIssues, solveIssue, archiveIssues } from '../api'
+import { getIssues, getMeetingOccurrence, saveIssue, rankIssues, solveIssue, archiveIssues } from '../api'
 import type { Issue } from '../api'
 import { useApp } from '../state'
 import {
@@ -27,10 +27,10 @@ import {reconcileRows} from '../lib/reconcileRows'
  * IDS — Identify, Discuss, Solve — is a discipline, not a data structure. What
  * the software owes it is: an order, and a solve action whose output is a To-Do.
  */
-function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{embedded?:boolean;headingLabel?:string;companyId?:string;initialRows?:Issue[]}) {
+function Issues({embedded=false,headingLabel='Issues',companyId,initialRows,meetingScope,meetingTeam,onChange}:{embedded?:boolean;headingLabel?:string;companyId?:string;initialRows?:Issue[];meetingScope?:{meetingId:string;occurrenceDate:string};meetingTeam?:any[];onChange?:()=>void}) {
   const {company,team,teams,me,nameOf,companies,meetingWorkflow}=useApp()
   const targetCompanyId=companyId||company.id
-  const targetTeam=teams?.[targetCompanyId]||(targetCompanyId===company.id?team:[])
+  const targetTeam=meetingTeam||teams?.[targetCompanyId]||(targetCompanyId===company.id?team:[])
   const [sectionFilters,setSectionFilters]=useState<Record<string,{owner:string;team:string;sort:string}>>({permanent:{owner:'',team:'',sort:'importance'},new:{owner:'',team:'',sort:'importance'}})
   const [newPermanent,setNewPermanent]=useState(false)
   const [inlineId, setInlineId] = useState<string | null>(null)
@@ -55,12 +55,18 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{em
   const load = useCallback(async () => {
     const version=++requestVersion.current
     setErr(null)
-    try {const result=await getIssues(targetCompanyId, term, showSolved ? undefined : 'open');if(version===requestVersion.current)setRows(previous=>reconcileRows(previous,result.rows))}
+    try {
+      const result=meetingScope
+        ? {rows:(await getMeetingOccurrence(meetingScope.meetingId,meetingScope.occurrenceDate)).issues}
+        : await getIssues(targetCompanyId, term, showSolved ? undefined : 'open')
+      if(version===requestVersion.current)setRows(previous=>reconcileRows(previous,result.rows))
+    }
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
-  }, [targetCompanyId, term, showSolved])
+  }, [targetCompanyId, term, showSolved, meetingScope?.meetingId, meetingScope?.occurrenceDate])
+  const refresh = useCallback(() => {void load();if(meetingScope)onChange?.()},[load,meetingScope,onChange])
 
   useEffect(() => { if(!embedded){setRows(null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows])
-  useVisiblePolling(load,10000,embedded&&sectionActive&&!inlineId&&!editing&&!solving&&!linkFor,!initialRows)
+  useVisiblePolling(load,10000,embedded&&sectionActive&&!inlineId&&!editing&&!solving&&!linkFor,!!meetingScope||!initialRows)
 
   const onDrop = async (targetId: string, sort:string, sectionRows:Issue[]) => {
     const from = dragId.current
@@ -74,11 +80,13 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{em
     // Optimistic: reorder locally, then let the server confirm.
     let index = 0
     setRows(rows.map(row => ids.includes(row.id) ? rows.find(item => item.id === ids[index++])! : row))
-    try { await rankIssues(ids); load() } catch (e: any) { setErr(e.message); load() }
+    try { await rankIssues(ids); refresh() } catch (e: any) { setErr(e.message); refresh() }
   }
 
 
-  const solvedCount = rows ? rows.filter(r => r.status === 'solved').length : 0
+  const issueRows=(rows||[]).filter(issue=>!meetingScope||issue.term===term)
+  const displayedRows=issueRows.filter(issue=>showSolved||issue.status==='open')
+  const solvedCount = meetingScope ? issueRows.filter(r => r.status === 'solved').length : rows ? rows.filter(r => r.status === 'solved').length : 0
 
   return (
     <div className={embedded ? 'meeting-issues' : 'page'}>
@@ -102,13 +110,13 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{em
               onClick={async () => {
                 const ids = rows!.filter(r => !r.readOnly&&r.status === 'solved').map(r => r.id)
                 if (!confirm(`Archive ${ids.length} solved issue${ids.length > 1 ? 's' : ''}? The record is kept.`)) return
-                try { await archiveIssues(ids); load() } catch (e: any) { setErr(e.message) }
+                try { await archiveIssues(ids); refresh() } catch (e: any) { setErr(e.message) }
               }}
             >
               Archive solved ({solvedCount})
             </button>
           )}
-          <QuickCreateButtons companyId={targetCompanyId} onSaved={load}/>
+          {!meetingScope&&<QuickCreateButtons companyId={targetCompanyId} onSaved={load}/>}
         </div>
       </div>
 
@@ -117,7 +125,7 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{em
       {(['permanent','new'] as const).map(section=>{
         const permanent=section==='permanent'
         const label=permanent?'Permanent issues':'New issues'
-        const sectionRows=(rows||[]).filter(issue=>!!issue.permanent===permanent)
+        const sectionRows=displayedRows.filter(issue=>!!issue.permanent===permanent)
         const {owner:ownerFilter,team:assignedTeam,sort}=sectionFilters[section]
         const change=(patch:Partial<typeof sectionFilters[string]>)=>setSectionFilters(current=>({...current,[section]:{...current[section],...patch}}))
         const setOwnerFilter=(owner:string)=>change({owner})
@@ -175,10 +183,10 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{em
                 {sort === 'manual' && <span className="rowitem__grip" aria-hidden="true" title="Drag to reorder">⋮⋮</span>}
                 <div className="rowitem__owner"><Avatar name={ownerName(issue)} id={issue.ownerId} sm/><PersonName name={ownerName(issue)} id={issue.ownerId}/></div>
                 <time className="issue-date" dateTime={issue.createdDate || undefined} title="Created date">{issue.createdDate ? fmtDate(issue.createdDate) : '—'}</time>
-                <IssuePriority issue={issue} companyId={targetCompanyId} disabled={inlineId === issue.id} onSaved={load}/>
+                <IssuePriority issue={issue} companyId={targetCompanyId} disabled={inlineId === issue.id} onSaved={refresh}/>
 
                 <div className="rowitem__main">
-                  {inlineId === issue.id && !issue.readOnly ? <IssueInlineEditor issue={issue} companyId={targetCompanyId} team={targetTeam} onCancel={() => setInlineId(null)} onSaved={() => {setInlineId(null); load()}}/> : <>
+                {inlineId === issue.id && !issue.readOnly ? <IssueInlineEditor issue={issue} companyId={targetCompanyId} team={targetTeam} meetingScope={meetingScope} onCancel={() => setInlineId(null)} onSaved={() => {setInlineId(null); refresh()}}/> : <>
                   <div className="rowitem__title">
                     {issue.readOnly ? issue.title : <button type="button" className="rowitem__title-link" aria-label={`Edit issue ${issue.title}`} onClick={() => setEditing(issue)}>{issue.title}</button>}<FollowupContext hideOwner item={issue}/>
                     {issue.recurrence && <span className="pill pill--muted" title={recurrenceLabel(issue.recurrence)}>{recurrenceLabel(issue.recurrence)}</span>}
@@ -225,7 +233,7 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{em
                           onClick={async () => {
                             close()
                             const nextTerm = issue.term === 'short' ? 'long' : 'short'
-                            try { await saveIssue({ companyId: targetCompanyId, id: issue.id, title: issue.title, term: nextTerm, rev: issue.rev }); load() }
+                            try { await saveIssue({ companyId: targetCompanyId, id: issue.id, title: issue.title, term: nextTerm, rev: issue.rev }); refresh() }
                             catch (e: any) { setErr(e.message) }
                           }}
                         >
@@ -236,7 +244,7 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{em
                           onClick={async () => {
                             close()
                             if (!confirm('Archive this issue? The record is kept.')) return
-                            try { await archiveIssues([issue.id]); load() } catch (e: any) { setErr(e.message) }
+                            try { await archiveIssues([issue.id]); refresh() } catch (e: any) { setErr(e.message) }
                           }}
                         >
                           Archive
@@ -263,13 +271,14 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{em
           team={targetTeam}
           term={term}
           defaultOwnerId={me.id}
+          meetingScope={meetingScope}
           onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); load() }}
+          onSaved={() => { setEditing(null); refresh() }}
         />
       )}
 
       {solving && (
-        <SolveModal issue={solving} onClose={() => setSolving(null)} onSolved={() => { setSolving(null); load() }} />
+        <SolveModal issue={solving} onClose={() => setSolving(null)} onSolved={() => { setSolving(null); refresh() }} />
       )}
 
       {linkFor && (
@@ -277,7 +286,7 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows}:{em
           issueId={linkFor.id}
           issueTitle={linkFor.title}
           onClose={() => setLinkFor(null)}
-          onDone={load}
+          onDone={refresh}
         />
       )}
     </div>
@@ -313,9 +322,10 @@ export function IssuePriority({issue, companyId, disabled, onSaved}: {issue: Iss
   </div>
 }
 
-export function IssueInlineEditor({issue, companyId, team, onCancel, onSaved}: {issue: Issue; companyId: string; team: any[]; onCancel: () => void; onSaved: () => void}) {
+export function IssueInlineEditor({issue, companyId, team, meetingScope, onCancel, onSaved}: {issue: Issue; companyId: string; team: any[]; meetingScope?:{meetingId:string;occurrenceDate:string}; onCancel: () => void; onSaved: () => void}) {
   const {companies,issueTeamMapping} = useApp()
-  const [teamIds,setTeamIds] = useState(() => (issue.assignedTeamIds || [companyId]).filter(id => companies.some(team => team.id === id)))
+  const canAssignTeams=issueTeamMapping&&(!issue.meetingId||!!meetingScope)
+  const [teamIds,setTeamIds] = useState(() => (issue.assignedTeamIds ?? (meetingScope?[]:[companyId])).filter(id => companies.some(team => team.id === id)))
   const [title, setTitle] = useState(issue.title)
   const [description, setDescription] = useState(issue.description)
   const [permanent,setPermanent]=useState(!!issue.permanent)
@@ -333,7 +343,7 @@ export function IssueInlineEditor({issue, companyId, team, onCancel, onSaved}: {
       let schedule: ItemRecurrence | null = null
       try { schedule = recurrencePayload(recurring, recurrence) }
       catch (err: unknown) { setError(err instanceof Error ? err.message : 'Check the recurrence settings.'); setBusy(false); return }
-      await saveIssue({companyId, id: issue.id, rev: issue.rev, title: title.trim(), description, permanent, recurrence: schedule, sourceUrl:validateSourceUrl(sourceUrl), priority, ownerId,...(issueTeamMapping && !issue.meetingId ? {assignedTeamIds:teamIds} : {})}); onSaved()
+      await saveIssue({companyId, id: issue.id, rev: issue.rev, title: title.trim(), description, permanent, recurrence: schedule, sourceUrl:validateSourceUrl(sourceUrl), priority, ownerId,...(canAssignTeams ? {assignedTeamIds:teamIds} : {}),...(meetingScope||{})}); onSaved()
     }
     catch (error: unknown) {setError(error instanceof Error ? error.message : 'Could not save the issue.')}
     finally {setBusy(false)}
@@ -347,16 +357,17 @@ export function IssueInlineEditor({issue, companyId, team, onCancel, onSaved}: {
     <label>Link URL (optional)<input className="input" type="url" placeholder="https://" value={sourceUrl} onChange={event=>setSourceUrl(event.target.value)}/></label>
     <div className="inline-editor-fields"><label>Importance<select className="select" value={priority} disabled={busy} onChange={event => setPriority(Number(event.target.value))}>{[1,2,3,4,5].map(value => <option key={value} value={value}>{priorityLabels[value]}</option>)}</select></label><label>Owner<OwnerPicker team={team} value={ownerId} valueName={issue.ownerName || ''} onChange={id => {if (!busy) setOwnerId(id)}}/></label></div>
     <CadenceBuilder enabled={recurring} value={recurrence} onEnabledChange={setRecurring} onChange={setRecurrence}/>
-    </fieldset>{issueTeamMapping && !issue.meetingId && <IssueTeamPicker teams={companies} selected={teamIds} onChange={setTeamIds} disabled={busy}/>}
+    </fieldset>{canAssignTeams && <IssueTeamPicker teams={companies} selected={teamIds} onChange={setTeamIds} disabled={busy} allowEmpty={!!meetingScope} description={meetingScope?'Leave all teams unchecked to keep this issue private to the meeting. Selected teams see the same issue as a read-only row.':'Selected teams see the same issue. This does not give their members permission to edit it.'}/>}
     <div className="inline-editor-actions"><button type="submit" className="btn btn--sm btn--primary" disabled={busy}>{busy ? 'Saving…' : 'Save issue'}</button><button type="button" className="btn btn--sm" disabled={busy} onClick={onCancel}>Cancel</button></div>
   </form>
 }
 
 export function IssueModal({
-  initial, companyId, team, term, defaultOwnerId, onClose, onSaved, teamSelect, defaultPermanent=false,
+  initial, companyId, team, term, defaultOwnerId, onClose, onSaved, teamSelect, defaultPermanent=false, meetingScope,
 }: {
   defaultPermanent?:boolean
   teamSelect?:React.ReactNode
+  meetingScope?:{meetingId:string;occurrenceDate:string}
   initial: Issue | null
   companyId: string
   team: any[]
@@ -366,7 +377,8 @@ export function IssueModal({
   onSaved: () => void
 }) {
   const {companies,meetingWorkflow,issueTeamMapping}=useApp()
-  const [teamIds,setTeamIds] = useState(() => (initial?.assignedTeamIds || [companyId]).filter(id => companies.some(team => team.id === id)))
+  const canAssignTeams=issueTeamMapping&&(!initial?.meetingId||!!meetingScope)
+  const [teamIds,setTeamIds] = useState(() => (initial?.assignedTeamIds ?? (meetingScope?[]:[companyId])).filter(id => companies.some(team => team.id === id)))
   const [responsibleTeamId,setResponsibleTeam]=useState(initial?.responsibleTeamId??'')
   const [title, setTitle] = useState(initial?.title || '')
   const [description, setDescription] = useState(initial?.description || '')
@@ -390,7 +402,7 @@ export function IssueModal({
       catch (error: any) { setErr(error.message || 'Check the recurrence settings.'); setBusy(false); return }
       await saveIssue({
         companyId, id: initial?.id, rev: initial?.rev,
-        title: title.trim(), description, permanent, recurrence: schedule, sourceUrl:validateSourceUrl(sourceUrl), term: issueTerm, priority, ownerId, ownerName,...(meetingWorkflow?{responsibleTeamId}:{}),...(issueTeamMapping && !initial?.meetingId ? {assignedTeamIds:teamIds} : {}),
+        title: title.trim(), description, permanent, recurrence: schedule, sourceUrl:validateSourceUrl(sourceUrl), term: issueTerm, priority, ownerId, ownerName,...(meetingWorkflow?{responsibleTeamId}:{}),...(canAssignTeams ? {assignedTeamIds:teamIds} : {}),...(meetingScope||{}),
       })
       onSaved()
     } catch (e: any) {
@@ -443,7 +455,7 @@ export function IssueModal({
         </div>
       </div>
       <CadenceBuilder enabled={recurring} value={recurrence} onEnabledChange={setRecurring} onChange={setRecurrence}/>
-      {issueTeamMapping && !initial?.meetingId && <IssueTeamPicker teams={companies} selected={teamIds} onChange={setTeamIds} disabled={busy}/>}
+      {canAssignTeams && <IssueTeamPicker teams={companies} selected={teamIds} onChange={setTeamIds} disabled={busy} allowEmpty={!!meetingScope} description={meetingScope?'Leave all teams unchecked to keep this issue private to the meeting. Selected teams see the same issue as a read-only row.':'Selected teams see the same issue. This does not give their members permission to edit it.'}/>}
     </Modal>
   )
 }

@@ -1,15 +1,14 @@
-import {rowEditor} from '../lib/rowEditor'
 import {TodoModal, TodoRow} from './Todos'
-import {IssueModal} from './Issues'
+import Issues from './Issues'
 import {HeadlineForm} from './Headlines'
 import L10 from './L10'
-import type {Todo,Issue,Headline} from '../api'
+import type {Todo,Headline} from '../api'
 import LiveMeetings from '../meetings/LiveMeetings'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useLocation } from 'react-router-dom'
 import {
-  archiveMeeting, getMeeting, getMeetingOccurrence, markHeadlineRead, saveIssue,
-  setOccurrenceAttendees, toggleTodoCompletion, solveIssue,
+  archiveMeeting, getMeeting, getMeetingOccurrence, markHeadlineRead,
+  setOccurrenceAttendees, toggleTodoCompletion,
 } from '../api'
 import type { Meeting as MeetingT, MeetingOccurrence, Occurrence, Person } from '../api'
 import { Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, fmtDate, firstLast, todayIso } from '../lib/ui'
@@ -70,7 +69,7 @@ export default function Meeting() {
     const sectionKind=kind.toLowerCase(),sectionLabel=label.trim().toLowerCase()
     if(sectionKind==='headlines'||sectionLabel.includes('headline'))return <HeadlinesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
     if(sectionKind==='todos'||sectionLabel.includes('action item')||sectionLabel==='to-dos')return <TodosCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
-    if(sectionKind==='ids'||sectionKind==='issues'||sectionLabel==='issues')return <IssuesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
+    if(sectionKind==='ids'||sectionKind==='issues'||sectionLabel==='issues')return <Issues key={id+date} embedded companyId={meeting?.companyId} headingLabel={label} initialRows={occ.issues} meetingScope={{meetingId:occ.meeting.id,occurrenceDate:occ.date}} meetingTeam={occ.attendees} onChange={loadOcc}/>
     if(sectionKind==='scorecard'||sectionLabel.includes('scorecard')||sectionLabel.includes('grit'))return <L10 key={id+date} companyId={meeting?.companyId} embedded section="scorecard" sectionLabel={label} sectionNumber={number}/>
     return null
   }
@@ -217,23 +216,6 @@ function where(occ: MeetingOccurrence) {
   return { companyId: occ.meeting.companyId, meetingId: occ.meeting.id, occurrenceDate: occ.date }
 }
 
-function QuickAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (text: string) => Promise<void> }) {
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const go = async () => {
-    if (!text.trim()) return
-    setBusy(true)
-    try { await onAdd(text.trim()); setText('') } finally { setBusy(false) }
-  }
-  return (
-    <div style={{ display: 'flex', gap: 8, padding: 10 }}>
-      <input className="input" value={text} placeholder={placeholder} onChange={e => setText(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter') go() }} />
-      <button className="btn" onClick={go} disabled={busy || !text.trim()}>Add</button>
-    </div>
-  )
-}
-
 function TodosCard({ occ, onChange, onError }: CardProps) {
   const {me}=useApp()
   const today=useToday()
@@ -268,40 +250,6 @@ function TodosCard({ occ, onChange, onError }: CardProps) {
       </div>
       {showDone&&done.length>0&&<div className="card"><div className="card__head"><h3>Done</h3><span className="card__end mono faint">{done.length}</span></div><div className="card__body--flush"><div className="rows">{done.map(todo=><TodoRow key={todo.id} todo={todo} onToggle={()=>toggle(todo)} onEdit={()=>setEditingItem(todo)}/>)}</div></div></div>}
       {editingItem&&<TodoModal initial={editingItem==='new'?null:editingItem} companyId={occ.meeting.companyId} meetingScope={where(occ)} team={occ.attendees} defaultOwnerId={me.id} defaultOwnerName={me.name} onClose={()=>setEditingItem(null)} onSaved={()=>{setEditingItem(null);onChange()}}/>}
-    </div>
-  )
-}
-
-function IssuesCard({ occ, onChange, onError }: CardProps) {
-  const [editingItem,setEditingItem]=useState<Issue|null>(null)
-  const add = async (title: string) => {
-    try { await saveIssue({ ...where(occ), title }); onChange() } catch (e: any) { onError(e.message) }
-  }
-  const solve = async (id: string, rev: number) => {
-    try { await solveIssue(id, '', rev); onChange() } catch (e: any) { onError(e.message) }
-  }
-  return (
-    <div className="card card__body--flush" style={{ marginBottom: 12 }}>
-      <div className="card__head"><h2>Issues</h2></div>
-      <div className="rows">
-        {occ.issues.length === 0 && <Empty title="No issues">Something to identify, discuss and solve between the people here.</Empty>}
-        {occ.issues.map(i => (
-          <div className={'rowitem' + (i.status === 'solved' ? ' rowitem--done' : '')} key={i.id} {...rowEditor(()=>setEditingItem(i),!!i.readOnly)}>
-            <div className="rowitem__main">
-              <div className="rowitem__title">{i.title}</div>
-              <div className="rowitem__meta">
-                <span>{firstLast({ name: i.createdByName })}</span>
-                {i.status === 'solved' && <span>solved</span>}
-              </div>
-            </div>
-            <div className="rowitem__end">
-              {i.status === 'open' && <button className="btn" onClick={() => solve(i.id, i.rev)}>Solved</button>}
-            </div>
-          </div>
-        ))}
-      </div>
-      <QuickAdd placeholder="New issue for this meeting" onAdd={add} />
-      {editingItem&&<IssueModal initial={editingItem} companyId={occ.meeting.companyId} team={occ.attendees} term={editingItem.term} defaultOwnerId="" onClose={()=>setEditingItem(null)} onSaved={()=>{setEditingItem(null);onChange()}}/>}
     </div>
   )
 }

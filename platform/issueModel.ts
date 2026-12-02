@@ -5,11 +5,11 @@ export function effectiveIssueTeams(value: unknown, storageTeamId: string): stri
   for (const id of value) if (typeof id === 'string' && id && teams.indexOf(id) < 0) teams.push(id)
   return teams
 }
-export function mergeIssueTeamSelection(previous: string[], selected: unknown, accessible: string[]): string[] {
+export function mergeIssueTeamSelection(previous: string[], selected: unknown, accessible: string[], allowEmpty = false): string[] {
   if (!Array.isArray(selected) || selected.some(id => typeof id !== 'string' || !id || accessible.indexOf(id) < 0)) throw new Error('Select only teams you can access.')
   const result = previous.filter(id => accessible.indexOf(id) < 0)
   for (const id of selected) if (result.indexOf(id) < 0) result.push(id)
-  if (!result.length) throw new Error('Select at least one team for this issue.')
+  if (!allowEmpty && !result.length) throw new Error('Select at least one team for this issue.')
   return result
 }
 export function canAccessMappedIssue(issue: {assignedTeamIds?:unknown;meetingId?:string}, storageTeamId: string, selectedTeamId: string, accessible: string[], privateAllowed = false): boolean {
