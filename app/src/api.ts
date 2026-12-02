@@ -645,6 +645,20 @@ export interface Meeting {
 
 export interface Occurrence { date: string; cancelled: boolean; attendees: PersonRef[]; changed: boolean }
 
+export interface MeetingCheckIn {
+  id: string
+  meetingId: string
+  occurrenceDate: string
+  ownerId: string
+  ownerName: string
+  head: number | null
+  heart: number | null
+  hands: number | null
+  note: string
+  updatedAt: string
+  rev: number
+}
+
 export interface MeetingOccurrence {
   meeting: Meeting
   date: string
@@ -653,6 +667,7 @@ export interface MeetingOccurrence {
   issues: Issue[]
   todos: Todo[]
   headlines: Headline[]
+  checkIns?: MeetingCheckIn[]
 }
 
 export const getMeetings = (companyId: string, includeArchived = false): Promise<{ rows: Meeting[] }> =>
@@ -663,6 +678,11 @@ export const getMeeting = (id: string, from?: string, to?: string): Promise<{ me
 
 export const getMeetingOccurrence = (id: string, date: string): Promise<MeetingOccurrence> =>
   get('meetingOccurrence', { id, date })
+
+export const saveMeetingCheckIn = (fields: {
+  companyId: string; meetingId: string; occurrenceDate: string
+  head: number | null; heart: number | null; hands: number | null; note: string; rev?: number
+}): Promise<MeetingCheckIn> => post('saveMeetingCheckIn', fields)
 
 export const saveMeeting = (fields: {
   id?: string; companyId?: string; meetingTypeId?:string; title: string; attendeeIds: string[]; recurrence: Recurrence; rev?: number

@@ -8,9 +8,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useLocation } from 'react-router-dom'
 import {
   archiveMeeting, getMeeting, getMeetingOccurrence, markHeadlineRead,
-  setOccurrenceAttendees, toggleTodoCompletion,
+  saveMeetingCheckIn, setOccurrenceAttendees, toggleTodoCompletion,
 } from '../api'
-import type { Meeting as MeetingT, MeetingOccurrence, Occurrence, Person } from '../api'
+import type { Meeting as MeetingT, MeetingCheckIn, MeetingOccurrence, Occurrence, Person } from '../api'
 import { Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, fmtDate, firstLast, todayIso } from '../lib/ui'
 import { MeetingForm, freqLabel } from './Meetings'
 import {useApp} from '../state'
@@ -39,6 +39,7 @@ export default function Meeting() {
   const [notFound, setNotFound] = useState(false)
   const [editing, setEditing] = useState(false)
   const [thisDate, setThisDate] = useState(false)
+  const [loadingEarlier,setLoadingEarlier]=useState(false)
 
   const loadSeries = useCallback(() => {
     setErr(null)
@@ -64,9 +65,24 @@ export default function Meeting() {
   useEffect(() => { setOcc(null); loadOcc() }, [loadOcc])
 
   const reloadAll = () => { loadSeries(); loadOcc() }
+  const earliestDate=occs[0]?.date||''
+  const hasEarlierDates=!!meeting?.recurrence.start&&!!earliestDate&&earliestDate>meeting.recurrence.start
+  const loadEarlierDates=async()=>{
+    if(!meeting||!hasEarlierDates)return
+    const to=shiftIsoDate(earliestDate,-1)
+    const windowStart=shiftIsoDate(to,-55)
+    const from=windowStart<meeting.recurrence.start?meeting.recurrence.start:windowStart
+    setLoadingEarlier(true)
+    try{
+      const result=await getMeeting(id,from,to)
+      setOccs(current=>{const byDate=new Map(current.map(item=>[item.date,item]));for(const item of result.occurrences)byDate.set(item.date,item);return [...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date))})
+    }catch(error:any){setErr(error.message||'Could not load earlier dates.')}
+    finally{setLoadingEarlier(false)}
+  }
   const renderPrivateSection = ({kind,label,number}:{kind:string;label:string;number:number}) => {
     if(!occ)return null
     const sectionKind=kind.toLowerCase(),sectionLabel=label.trim().toLowerCase()
+    if(sectionKind==='segue'||sectionLabel.includes('head / heart / hands')||sectionLabel.includes('check-in'))return <HeadHeartHandsCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
     if(sectionKind==='headlines'||sectionLabel.includes('headline'))return <HeadlinesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
     if(sectionKind==='todos'||sectionLabel.includes('action item')||sectionLabel==='to-dos')return <TodosCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
     if(sectionKind==='ids'||sectionKind==='issues'||sectionLabel==='issues')return <Issues key={id+date} embedded companyId={meeting?.companyId} headingLabel={label} initialRows={occ.issues} meetingScope={{meetingId:occ.meeting.id,occurrenceDate:occ.date}} meetingTeam={occ.attendees} onChange={loadOcc}/>
@@ -105,6 +121,7 @@ export default function Meeting() {
               <option key={o.date} value={o.date}>{fmtDate(o.date)}{o.cancelled ? ' (cancelled)' : ''}</option>
             ))}
           </select>
+          {hasEarlierDates&&<button className="btn" onClick={()=>void loadEarlierDates()} disabled={loadingEarlier}>{loadingEarlier?'Loading…':'Load earlier dates'}</button>}
           {meeting.canEdit && date && <button className="btn" onClick={() => setThisDate(true)}>This date only…</button>}
           {meeting.canEdit && <button className="btn" onClick={() => setEditing(true)}>Edit meeting</button>}
           {meeting.canEdit && <button className="btn" onClick={archive}>{meeting.archivedAt ? 'Restore' : 'Archive'}</button>}
@@ -214,6 +231,50 @@ interface CardProps { occ: MeetingOccurrence; onChange: () => void; onError: (m:
 
 function where(occ: MeetingOccurrence) {
   return { companyId: occ.meeting.companyId, meetingId: occ.meeting.id, occurrenceDate: occ.date }
+}
+
+function shiftIsoDate(value:string,days:number):string{
+  const [year,month,day]=value.split('-').map(Number)
+  return new Date(Date.UTC(year,month-1,day+days)).toISOString().slice(0,10)
+}
+
+type CheckInRatings={head:number|null;heart:number|null;hands:number|null}
+const emptyRatings:CheckInRatings={head:null,heart:null,hands:null}
+const emptyCheckIns:MeetingCheckIn[]=[]
+const ratingOptions=[{value:1,label:'1 — Very low'},{value:2,label:'2 — Low'},{value:3,label:'3 — Okay'},{value:4,label:'4 — Good'},{value:5,label:'5 — Great'}]
+function ratingTone(value:number|null):string{return value===null?'empty':value<=2?'low':value===3?'middle':'high'}
+
+function HeadHeartHandsCard({occ,onChange,onError}:{occ:MeetingOccurrence;onChange:()=>void;onError:(message:string)=>void}){
+  const {me}=useApp()
+  const rows=occ.checkIns||emptyCheckIns
+  const saved=rows.find(row=>row.ownerId===me.id)
+  const [ratings,setRatings]=useState<CheckInRatings>(emptyRatings)
+  const [note,setNote]=useState('')
+  const [localSaved,setLocalSaved]=useState<MeetingCheckIn|null>(null)
+  const [busy,setBusy]=useState(false)
+  const currentSaved=saved||localSaved
+  useEffect(()=>{setRatings(saved?{head:saved.head,heart:saved.heart,hands:saved.hands}:emptyRatings);setNote(saved?.note||'');setLocalSaved(null)},[occ.date,me.id,rows])
+  const unchanged=!!currentSaved&&ratings.head===currentSaved.head&&ratings.heart===currentSaved.heart&&ratings.hands===currentSaved.hands&&note===currentSaved.note
+  const hasContent=ratings.head!==null||ratings.heart!==null||ratings.hands!==null||!!note.trim()
+  const save=async()=>{
+    setBusy(true)
+    try{
+      const result=await saveMeetingCheckIn({...where(occ),...ratings,note,rev:currentSaved?.rev})
+      setLocalSaved(result)
+      onChange()
+    }catch(error:any){onError(error.message||'Could not save this check-in.')}
+    finally{setBusy(false)}
+  }
+  const effectiveRows=localSaved?[...rows.filter(row=>row.ownerId!==me.id),localSaved]:rows
+  return <section className="meeting-checkin" aria-label="Head, Heart, and Hands check-in">
+    <div className="meeting-checkin__intro"><h3>Your check-in</h3><p className="muted">Rate each area from 1 to 5 and add a note about how you are doing. Ratings save to this meeting date. Select a past date above to enter or review your history.</p></div>
+    <div className="meeting-checkin__form">
+      {(['head','heart','hands'] as const).map(key=><label className="meeting-checkin__field" key={key}><span>{key==='head'?'Head':key==='heart'?'Heart':'Hands'}</span><select className={`select meeting-checkin__rating meeting-checkin__rating--${ratingTone(ratings[key])}`} aria-label={`${key==='head'?'Head':key==='heart'?'Heart':'Hands'} rating`} value={ratings[key]??''} disabled={busy} onChange={event=>setRatings(current=>({...current,[key]:event.target.value?Number(event.target.value):null}))}><option value="">Not rated</option>{ratingOptions.map(option=><option className={`meeting-checkin__option meeting-checkin__option--${ratingTone(option.value)}`} key={option.value} value={option.value}>{option.label}</option>)}</select></label>)}
+      <label className="meeting-checkin__note"><span>How are you doing?</span><textarea className="textarea" maxLength={1000} value={note} disabled={busy} onChange={event=>setNote(event.target.value)} placeholder="Add a note for the people in this meeting."/></label>
+      <div className="meeting-checkin__save"><span className="field__hint">{note.length}/1,000</span><button className="btn btn--primary" onClick={()=>void save()} disabled={busy||(!hasContent&&!currentSaved)||unchanged}>{busy?'Saving…':currentSaved?'Save changes':'Save check-in'}</button></div>
+    </div>
+    <div className="meeting-checkin__history"><h3>Check-ins for {fmtDate(occ.date)}</h3>{effectiveRows.length?effectiveRows.map(row=><article className="meeting-checkin__person" key={row.ownerId}><strong><PersonName name={row.ownerName} id={row.ownerId}/></strong><div className="meeting-checkin__badges">{(['head','heart','hands'] as const).map(key=><span className={`meeting-checkin__badge meeting-checkin__badge--${ratingTone(row[key])}`} key={key}>{key==='head'?'Head':key==='heart'?'Heart':'Hands'}: {row[key]??'—'}</span>)}</div>{row.note&&<p>{row.note}</p>}</article>):<p className="muted">No check-ins saved for this date.</p>}</div>
+  </section>
 }
 
 function TodosCard({ occ, onChange, onError }: CardProps) {
