@@ -132,11 +132,6 @@ export default function Meeting() {
             </div>
           </div>
           <LiveMeetings key={id+date} companyId={meeting.companyId} fixedMeetingTypeId={meeting.meetingTypeId} meetingId={id} date={date} requestedSessionId={requestedSessionId} renderPrivateSection={renderPrivateSection}/>
-          <details className="card"><summary className="card__body">All meeting follow-ups, including earlier dates</summary>
-          <TodosCard occ={occ} onChange={loadOcc} onError={setErr} />
-          <IssuesCard occ={occ} onChange={loadOcc} onError={setErr} />
-          <HeadlinesCard occ={occ} onChange={loadOcc} onError={setErr} />
-          </details>
         </>
       )}
 
