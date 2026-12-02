@@ -2,7 +2,7 @@
 
 **Type:** bug fix
 **Component:** TenK GitSite
-**Status:** in progress
+**Status:** published, not verified
 
 ## Summary
 
@@ -16,8 +16,8 @@ The private meeting helper text was a flex item beside the buttons. It forced th
 
 - [x] Group the start button and its helper text.
 - [x] Keep the past-meeting button beside the start button at all viewport widths.
-- [ ] Build the app and publish the change.
+- [x] Build the app and publish the change.
 
 ## Verification
 
-Run the production build. Check the desktop and mobile layouts with tactical and private meeting types selected.
+The production build passed. The live Meetings page shows both tactical buttons on one row. A live session disabled the meeting-type selector, so the private layout and mobile layout still need a visual check.
