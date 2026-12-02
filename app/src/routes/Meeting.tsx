@@ -64,10 +64,11 @@ export default function Meeting() {
   const reloadAll = () => { loadSeries(); loadOcc() }
   const renderPrivateSection = ({kind,label,number}:{kind:string;label:string;number:number}) => {
     if(!occ)return null
-    if(kind==='headlines')return <HeadlinesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
-    if(kind==='todos')return <TodosCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
-    if(kind==='ids'||kind==='issues')return <IssuesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
-    if(kind==='scorecard')return <L10 key={id+date} companyId={meeting?.companyId} embedded section="scorecard" sectionLabel={label} sectionNumber={number}/>
+    const sectionKind=kind.toLowerCase(),sectionLabel=label.trim().toLowerCase()
+    if(sectionKind==='headlines'||sectionLabel.includes('headline'))return <HeadlinesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
+    if(sectionKind==='todos'||sectionLabel.includes('action item')||sectionLabel==='to-dos')return <TodosCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
+    if(sectionKind==='ids'||sectionKind==='issues'||sectionLabel==='issues')return <IssuesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
+    if(sectionKind==='scorecard'||sectionLabel.includes('scorecard')||sectionLabel.includes('grit'))return <L10 key={id+date} companyId={meeting?.companyId} embedded section="scorecard" sectionLabel={label} sectionNumber={number}/>
     return null
   }
 
