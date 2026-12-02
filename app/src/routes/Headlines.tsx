@@ -172,20 +172,20 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
 export function HeadlineForm({
   companyId, onDone, onCancel, initial, permanentDefault=false, meetingScope,
 }: { companyId: string; initial?:Headline; permanentDefault?:boolean; meetingScope?:{meetingId:string;occurrenceDate:string}; onDone: () => void; onCancel?: () => void }) {
-  const {team,teams,me,companies}=useApp()
+  const {team,teams,me,companies,itemTeamMapping}=useApp()
   const people=[...new Map(Object.values(teams||{current:team}).flat().map(person=>[person.id,person])).values()]
   const [ownerId,setOwnerId]=useState(initial?.ownerId||me.id)
   const [ownerName,setOwnerName]=useState(initial?.ownerName||me.name)
   const [body, setBody] = useState(initial?.body||'')
   const [details,setDetails]=useState(initial?.details||'')
-  const [assignedTeamIds, setAssignedTeamIds] = useState<string[] | undefined>(initial?.assignedTeamIds ?? [companyId])
+  const privateMeetingScope=meetingScope||(initial?.meetingId?{meetingId:initial.meetingId,occurrenceDate:initial.occurrenceDate||''}:undefined)
+  const [assignedTeamIds, setAssignedTeamIds] = useState<string[] | undefined>(initial?.assignedTeamIds ?? (privateMeetingScope?[]:[companyId]))
   const [permanent,setPermanent]=useState(initial?.permanent??permanentDefault)
   const [recurring,setRecurring]=useState(!!initial?.recurrence)
   const [recurrence,setRecurrence]=useState<ItemRecurrence|null>(initial?.recurrence||null)
   const [sourceUrl,setSourceUrl]=useState(initial?.sourceUrl||'')
   const [sourceLabel,setSourceLabel]=useState(!initial?.sourceLabel||initial.sourceLabel==='Open source'?'Open link':initial.sourceLabel)
   const type = initial?.type||'customer'
-  const privateMeetingScope=meetingScope||(initial?.meetingId?{meetingId:initial.meetingId,occurrenceDate:initial.occurrenceDate||''}:undefined)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -197,7 +197,7 @@ export function HeadlineForm({
       let schedule: ItemRecurrence | null = null
       try { schedule = recurrencePayload(recurring, recurrence) }
       catch (error: any) { setErr(error.message || 'Check the recurrence settings.'); setBusy(false); return }
-      await saveHeadline({ companyId, id:initial?.id,rev:initial?.rev,body: body.trim(), details, type, permanent, recurrence: schedule, sourceUrl,sourceLabel,ownerId,ownerName,...(privateMeetingScope?privateMeetingScope:{assignedTeamIds}) }); setBody(''); onDone()
+      await saveHeadline({ companyId, id:initial?.id,rev:initial?.rev,body: body.trim(), details, type, permanent, recurrence: schedule, sourceUrl,sourceLabel,ownerId,ownerName,...(privateMeetingScope?privateMeetingScope:{}),...(!privateMeetingScope||itemTeamMapping?{assignedTeamIds}:{}) }); setBody(''); onDone()
     }
     catch (e: any) { setErr(e.message); }
     finally { setBusy(false) }
@@ -216,7 +216,7 @@ export function HeadlineForm({
         <div className="field__hint">One or two sentences. If it needs discussion, make it an Issue.</div>
       </div>
       <div className="field"><label htmlFor="h-details">Details (optional)</label><textarea id="h-details" aria-describedby="h-details-hint" className="textarea" value={details} onChange={event=>setDetails(event.target.value)} placeholder="Add background, notes, or other details."/><span id="h-details-hint" className="field__hint">Hidden from the list. Open the headline to review these details.</span></div>
-      {!privateMeetingScope && <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy} />}
+      {(!privateMeetingScope||itemTeamMapping) && <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy} allowEmpty={!!privateMeetingScope} description={privateMeetingScope?'Leave all teams unchecked to keep this headline private to the meeting. Selected teams can see it as a read-only headline without meeting details.':undefined} />}
       <label className="field">Owner<OwnerPicker team={people} value={ownerId} valueName={ownerName} onChange={(id,name)=>{setOwnerId(id);setOwnerName(name)}}/></label>
       <label className="field"><span><input type="checkbox" checked={permanent} onChange={event=>setPermanent(event.target.checked)}/> Permanent review item</span></label>
       <CadenceBuilder enabled={recurring} value={recurrence} onEnabledChange={setRecurring} onChange={setRecurrence}/>
