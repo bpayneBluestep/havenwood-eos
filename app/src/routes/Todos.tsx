@@ -20,6 +20,10 @@ import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectio
 import AssignedTeamsField from '../components/AssignedTeamsField'
 import {reconcileRows} from '../lib/reconcileRows'
 
+function actionItemsVisibleOnTeam(rows:Todo[]|undefined,teamId:string):Todo[]|undefined {
+  return rows?.filter(row=>!row.personal&&(!row.meetingId||row.assignedTeamIds?.includes(teamId)))
+}
+
 /*
  * Seven-day action items. The server owns the +7 default, because that horizon is
  * doctrine rather than a preference — anything longer should be a Rock or a
@@ -39,7 +43,7 @@ export default function Todos({embedded=false,companyId,initialRows}:{embedded?:
   const [trackRange,setTrackRange]=useState<import('../../../platform/todoTrackRecord').TrackRecordRange>('3m')
   const requestVersion=useRef(0)
   const [trackRecord,setTrackRecord]=useState<import('../../../platform/todoTrackRecord').TrackRecordRow[]|null>(null)
-  const [rows, setRows] = useState<Todo[] | null>(()=>initialRows?.filter(row=>!row.personal&&!row.meetingId&&row.status==='open')||null)
+  const [rows, setRows] = useState<Todo[] | null>(()=>actionItemsVisibleOnTeam(initialRows,targetCompanyId)?.filter(row=>row.status==='open')||null)
   const [err, setErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<Todo | 'new' | null>(null)
   const [dropFor, setDropFor] = useState<Todo | null>(null)
@@ -47,13 +51,13 @@ export default function Todos({embedded=false,companyId,initialRows}:{embedded?:
   const preloadInactive=useLiveSectionPreload()
   const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
 
-  useEffect(()=>{if(embedded&&initialRows)setRows(previous=>reconcileRows(previous,initialRows.filter(row=>!row.personal&&!row.meetingId&&row.status==='open')))},[embedded,initialRows])
+  useEffect(()=>{if(embedded&&initialRows)setRows(previous=>reconcileRows(previous,(actionItemsVisibleOnTeam(initialRows,targetCompanyId)||[]).filter(row=>row.status==='open')))},[embedded,initialRows,targetCompanyId])
 
   const load = useCallback(async () => {
     const version=++requestVersion.current
     setErr(null)
     const request=embedded?getTodos(targetCompanyId,mine,showDone?undefined:'open',trackRange,true):getTodos(targetCompanyId,mine,showDone?undefined:'open',trackRange)
-    try {const result=await request;if(version===requestVersion.current){setRows(previous=>reconcileRows(previous,embedded?result.rows.filter(row=>!row.personal&&!row.meetingId):result.rows));setTrackRecord(result.trackRecord?.rows || null)}}
+    try {const result=await request;if(version===requestVersion.current){setRows(previous=>reconcileRows(previous,embedded?actionItemsVisibleOnTeam(result.rows,targetCompanyId)||[]:result.rows));setTrackRecord(result.trackRecord?.rows || null)}}
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
   }, [targetCompanyId, mine, showDone,trackRange,embedded])
 
@@ -230,25 +234,25 @@ export function TodoModal({
   onClose: () => void
   onSaved: () => void
 }) {
-  const {companies} = useApp()
+  const {companies,itemTeamMapping} = useApp()
+  const privateMeetingScope=meetingScope||(initial?.meetingId?{meetingId:initial.meetingId,occurrenceDate:initial.occurrenceDate||''}:undefined)
   const [title, setTitle] = useState(initial?.title || '')
   const [description, setDescription] = useState(initial?.description || '')
   const [ownerId, setOwnerId] = useState(initial?.ownerId || defaultOwnerId || '')
   const [ownerName, setOwnerName] = useState(initial?.ownerName || defaultOwnerName || '')
   const [dueDate, setDueDate] = useState(initial?.dueDate || plusDaysIso(7))
   const [personal, setPersonal] = useState(!!initial?.personal)
-  const [assignedTeamIds, setAssignedTeamIds] = useState<string[] | undefined>(initial?.assignedTeamIds ?? [companyId])
+  const [assignedTeamIds, setAssignedTeamIds] = useState<string[] | undefined>(initial?.assignedTeamIds ?? (privateMeetingScope?[]:[companyId]))
   const [recurring, setRecurring] = useState(!!initial?.recurrence)
   const [recurrence, setRecurrence] = useState<ItemRecurrence | null>(initial?.recurrence || null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
   const readOnly = !!initial?.readOnly
-  const privateMeetingScope=meetingScope||(initial?.meetingId?{meetingId:initial.meetingId,occurrenceDate:initial.occurrenceDate||''}:undefined)
   const submit = async () => {
     if (readOnly) return
     if (!title.trim()) { setErr('A action item needs a title.'); return }
-    if (!privateMeetingScope&&!personal && !initial?.meetingId && !assignedTeamIds?.length) { setErr('Select at least one team where this action item can display.'); return }
+    if (!privateMeetingScope&&!personal&&!assignedTeamIds?.length) { setErr('Select at least one team where this action item can display.'); return }
     setBusy(true); setErr(null)
     try {
       let schedule: ItemRecurrence | null = null
@@ -260,7 +264,7 @@ export function TodoModal({
         title: title.trim(), description, ownerId, ownerName, dueDate: due, personal:privateMeetingScope?false:personal,
         ...(privateMeetingScope?privateMeetingScope:{}),
         recurrence: schedule,
-        ...(!privateMeetingScope&&!personal && !initial?.meetingId ? {assignedTeamIds} : {}),
+        ...(!personal&&((!!privateMeetingScope&&itemTeamMapping)||(!privateMeetingScope&&!initial?.meetingId))?{assignedTeamIds}:{}),
       })
       onSaved()
     } catch (e: any) {
@@ -312,7 +316,7 @@ export function TodoModal({
           Personal — only you can see it, and it stays out of the Tactical meeting
         </label>
       </div>}
-      {!privateMeetingScope&&!personal && !initial?.meetingId && <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy || readOnly} />}
+      {(!privateMeetingScope&&!personal&&!initial?.meetingId||privateMeetingScope&&itemTeamMapping)&&<AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy || readOnly} allowEmpty={!!privateMeetingScope} description={privateMeetingScope?'Leave all teams unchecked to keep this action item private to the meeting. Selected teams can see it in their action item lists.':'Selected teams see the same item. This does not give their members permission to edit it.'} />}
       <CadenceBuilder
         enabled={recurring}
         value={recurrence}

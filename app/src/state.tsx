@@ -21,6 +21,7 @@ interface Ctx {
   branding?:{logo:string;rev:number}
   liveMeetings: boolean
   issueTeamMapping: boolean
+  itemTeamMapping: boolean
   scorecardEditing: boolean
   milestoneWorkflow: boolean
   meetingWorkflow: boolean
@@ -161,6 +162,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     branding:data.branding,
     liveMeetings: data.capabilities?.liveMeetings === 1,
     issueTeamMapping: data.capabilities?.issueTeamMapping === 1,
+    itemTeamMapping: data.capabilities?.itemTeamMapping === 1,
     scorecardEditing: data.capabilities?.scorecardEditing === 1,
     meetingWorkflow: data.capabilities?.meetingWorkflow === 1,
     milestoneWorkflow: data.capabilities?.milestoneWorkflow === 1,

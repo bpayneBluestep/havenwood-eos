@@ -8,13 +8,15 @@ export interface AssignedTeamsFieldProps {
   defaultTeamId: string
   onChange: (teamIds: string[]) => void
   disabled?: boolean
+  allowEmpty?: boolean
+  description?: string
 }
 
 /** Select the teams where one canonical item is displayed. */
-export default function AssignedTeamsField({teams, selected, defaultTeamId, onChange, disabled}: AssignedTeamsFieldProps) {
+export default function AssignedTeamsField({teams, selected, defaultTeamId, onChange, disabled, allowEmpty=false, description}: AssignedTeamsFieldProps) {
   const selectedIds = [...new Set(selected === undefined ? (defaultTeamId ? [defaultTeamId] : []) : selected)]
   const {companyTeams, customTeams} = groupTeamsByKind(teams)
-  const invalid = selectedIds.length === 0
+  const invalid = selectedIds.length === 0 && !allowEmpty
 
   const renderTeams = (items: CompanyBrief[]) => items.map(team => (
     <label key={team.id}>
@@ -32,7 +34,7 @@ export default function AssignedTeamsField({teams, selected, defaultTeamId, onCh
 
   return <fieldset className="field team-assignments" aria-label="Teams that can display this item" aria-invalid={invalid} disabled={disabled}>
     <legend>Display in teams</legend>
-    <p className="field__hint">Selected teams see the same item. This does not give their members permission to edit it.</p>
+    <p className="field__hint">{description || 'Selected teams see the same item. This does not give their members permission to edit it.'}</p>
     {companyTeams.length > 0 && customTeams.length > 0 ? <>
       <div className="team-assignments__group"><strong>Company teams</strong>{renderTeams(companyTeams)}</div>
       <div className="team-assignments__group"><strong>Teams</strong>{renderTeams(customTeams)}</div>
