@@ -680,7 +680,7 @@ export const getMeetingOccurrence = (id: string, date: string): Promise<MeetingO
   get('meetingOccurrence', { id, date })
 
 export const saveMeetingCheckIn = (fields: {
-  companyId: string; meetingId: string; occurrenceDate: string
+  companyId: string; meetingId: string; occurrenceDate: string; meetingDate?: string
   head: number | null; heart: number | null; hands: number | null; note: string; rev?: number
 }): Promise<MeetingCheckIn> => post('saveMeetingCheckIn', fields)
 
