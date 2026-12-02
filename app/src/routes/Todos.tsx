@@ -218,11 +218,12 @@ export function TodoRow({
 }
 
 export function TodoModal({
-  initial, companyId, team, defaultOwnerId, defaultOwnerName, onClose, onSaved, teamSelect,
+  initial, companyId, meetingScope, team, defaultOwnerId, defaultOwnerName, onClose, onSaved, teamSelect,
 }: {
   teamSelect?:React.ReactNode
   initial: Todo | null
   companyId: string
+  meetingScope?:{meetingId:string;occurrenceDate:string}
   team: any[]
   defaultOwnerId: string
   defaultOwnerName: string
@@ -243,10 +244,11 @@ export function TodoModal({
   const [err, setErr] = useState<string | null>(null)
 
   const readOnly = !!initial?.readOnly
+  const privateMeetingScope=meetingScope||(initial?.meetingId?{meetingId:initial.meetingId,occurrenceDate:initial.occurrenceDate||''}:undefined)
   const submit = async () => {
     if (readOnly) return
     if (!title.trim()) { setErr('A action item needs a title.'); return }
-    if (!personal && !initial?.meetingId && !assignedTeamIds?.length) { setErr('Select at least one team where this action item can display.'); return }
+    if (!privateMeetingScope&&!personal && !initial?.meetingId && !assignedTeamIds?.length) { setErr('Select at least one team where this action item can display.'); return }
     setBusy(true); setErr(null)
     try {
       let schedule: ItemRecurrence | null = null
@@ -255,9 +257,10 @@ export function TodoModal({
       const due = schedule?.start || dueDate
       await saveTodo({
         companyId, id: initial?.id, rev: initial?.rev,
-        title: title.trim(), description, ownerId, ownerName, dueDate: due, personal,
+        title: title.trim(), description, ownerId, ownerName, dueDate: due, personal:privateMeetingScope?false:personal,
+        ...(privateMeetingScope?privateMeetingScope:{}),
         recurrence: schedule,
-        ...(!personal && !initial?.meetingId ? {assignedTeamIds} : {}),
+        ...(!privateMeetingScope&&!personal && !initial?.meetingId ? {assignedTeamIds} : {}),
       })
       onSaved()
     } catch (e: any) {
@@ -303,13 +306,13 @@ export function TodoModal({
           <div className="field__hint">Seven days out by default.</div>
         </div>
       </div>
-      <div className="field">
+      {!privateMeetingScope&&<div className="field">
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 520 }}>
           <input type="checkbox" checked={personal} onChange={e => setPersonal(e.target.checked)} />
           Personal — only you can see it, and it stays out of the Tactical meeting
         </label>
-      </div>
-      {!personal && !initial?.meetingId && <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy || readOnly} />}
+      </div>}
+      {!privateMeetingScope&&!personal && !initial?.meetingId && <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy || readOnly} />}
       <CadenceBuilder
         enabled={recurring}
         value={recurrence}

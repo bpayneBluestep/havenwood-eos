@@ -1,5 +1,5 @@
 import {rowEditor} from '../lib/rowEditor'
-import {TodoModal} from './Todos'
+import {TodoModal, TodoRow} from './Todos'
 import {IssueModal} from './Issues'
 import {HeadlineForm} from './Headlines'
 import L10 from './L10'
@@ -9,11 +9,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useLocation } from 'react-router-dom'
 import {
   archiveMeeting, getMeeting, getMeetingOccurrence, markHeadlineRead, saveIssue,
-  saveTodo, setOccurrenceAttendees, toggleTodoCompletion, solveIssue,
+  setOccurrenceAttendees, toggleTodoCompletion, solveIssue,
 } from '../api'
 import type { Meeting as MeetingT, MeetingOccurrence, Occurrence, Person } from '../api'
-import { Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, dueClass, fmtDate, firstLast, todayIso } from '../lib/ui'
+import { Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, fmtDate, firstLast, todayIso } from '../lib/ui'
 import { MeetingForm, freqLabel } from './Meetings'
+import {useApp} from '../state'
+import {compareDates,compareNames,isOverdue} from '../lib/listModel'
+import {useToday} from '../lib/useToday'
 
 /*
  * One private meeting. Pick a date; see who is invited to THAT date and the
@@ -232,44 +235,39 @@ function QuickAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (text: s
 }
 
 function TodosCard({ occ, onChange, onError }: CardProps) {
-  const [editingItem,setEditingItem]=useState<Todo|null>(null)
-  const [owner, setOwner] = useState('')
-  const add = async (title: string) => {
-    const p = occ.attendees.find(a => a.id === owner)
-    try { await saveTodo({ ...where(occ), title, ownerId: owner, ownerName: p ? p.name : '' }); onChange() }
-    catch (e: any) { onError(e.message) }
-  }
+  const {me}=useApp()
+  const today=useToday()
+  const [editingItem,setEditingItem]=useState<Todo|null| 'new'>(null)
+  const [mine,setMine]=useState(false)
+  const [overdueOnly,setOverdueOnly]=useState(false)
+  const [showDone,setShowDone]=useState(false)
+  const [sort,setSort]=useState<'due'|'due-desc'|'owner'|'owner-desc'>('due')
   const toggle = async (todo: Todo) => {
     try { await toggleTodoCompletion(todo, occ.meeting.companyId); onChange() } catch (e: any) { onError(e.message) }
   }
+  const visible=occ.todos
+    .filter(todo=>(!mine||todo.ownerId===me.id)&&(!overdueOnly||isOverdue(todo,today)))
+    .sort((a,b)=>sort==='owner'?compareNames(a.ownerName,b.ownerName):sort==='owner-desc'?compareNames(b.ownerName,a.ownerName):compareDates(a.dueDate,b.dueDate,sort==='due-desc'))
+  const open=visible.filter(todo=>todo.status==='open')
+  const done=visible.filter(todo=>todo.status==='done')
+  const sortButton=(key:'due'|'owner',reverse:'due-desc'|'owner-desc',label:string)=>{
+    const active=sort===key||sort===reverse
+    return <button type="button" key={key} aria-pressed={active} title={active&&sort===reverse?'Reverse order':'Sort by '+label.toLowerCase()} onClick={()=>setSort(current=>current===key?reverse:key)}>{label}{active&&<span aria-hidden="true"> {sort===key?'↑':'↓'}</span>}</button>
+  }
   return (
     <div className="card card__body--flush" style={{ marginBottom: 12 }}>
-      <div className="card__head"><h2>To-dos</h2></div>
+      <div className="card__head"><h2>Action Items</h2><button className="btn btn--primary" onClick={()=>setEditingItem('new')}>+ Action Item</button></div>
+      <div className="list-toolbar action-item-toolbar" aria-label="Private action item filters and sorting">
+        <div className="seg" role="group" aria-label="Sort action items">{[sortButton('due','due-desc','Date'),sortButton('owner','owner-desc','Name')]}</div>
+        <div className="seg" role="group" aria-label="Scope"><button aria-pressed={!mine} onClick={()=>setMine(false)}>Team</button><button aria-pressed={mine} onClick={()=>setMine(true)}>Mine</button></div>
+        <button className="btn" aria-pressed={overdueOnly} onClick={()=>setOverdueOnly(value=>!value)}>Overdue</button>
+        <button className="btn" aria-pressed={showDone} onClick={()=>setShowDone(value=>!value)}>{showDone?'Hide done':`Show done${done.length?` (${done.length})`:''}`}</button>
+      </div>
       <div className="rows">
-        {occ.todos.length === 0 && <Empty title="No to-dos">Anything decided here that someone has to do.</Empty>}
-        {occ.todos.map(t => (
-          <div className={'rowitem' + (t.status === 'done' ? ' rowitem--done' : '')} key={t.id} {...rowEditor(()=>setEditingItem(t),!!t.readOnly)}>
-            <button className={'check' + (t.status === 'done' ? ' check--on' : '')} onClick={() => toggle(t)}
-              aria-label={t.status === 'done' ? 'Mark open' : 'Mark done'}>✓</button>
-            <div className="rowitem__main">
-              <div className="rowitem__title">{t.title}</div>
-              <div className="rowitem__meta">
-                <span>{firstLast({ name: t.ownerName }) || 'Unassigned'}</span>
-                {t.dueDate && <span className={dueClass(t.dueDate, t.status === 'done')}>due {fmtDate(t.dueDate)}</span>}
-                {t.occurrenceDate && t.occurrenceDate !== occ.date && <span>from {fmtDate(t.occurrenceDate)}</span>}
-              </div>
-            </div>
-          </div>
-        ))}
+        {occ.todos.length===0?<Empty title="No action items">Add a seven-day commitment for someone in this meeting.</Empty>:open.length===0?<Empty title={overdueOnly?'No overdue action items match this scope':"Everything's done"}/>:open.map(todo=><TodoRow key={todo.id} todo={todo} onToggle={()=>toggle(todo)} onEdit={()=>setEditingItem(todo)}/>)}
       </div>
-      <div style={{ display: 'flex', gap: 8, padding: '10px 10px 0' }}>
-        <select className="select" style={{ width: 'auto' }} value={owner} onChange={e => setOwner(e.target.value)} aria-label="Owner">
-          <option value="">— Unassigned —</option>
-          {occ.attendees.map(a => <option key={a.id} value={a.id}>{firstLast({ name: a.name })}</option>)}
-        </select>
-      </div>
-      <QuickAdd placeholder="New to-do for this meeting" onAdd={add} />
-      {editingItem&&<TodoModal initial={editingItem} companyId={occ.meeting.companyId} team={occ.attendees} defaultOwnerId="" defaultOwnerName="" onClose={()=>setEditingItem(null)} onSaved={()=>{setEditingItem(null);onChange()}}/>}
+      {showDone&&done.length>0&&<div className="card"><div className="card__head"><h3>Done</h3><span className="card__end mono faint">{done.length}</span></div><div className="card__body--flush"><div className="rows">{done.map(todo=><TodoRow key={todo.id} todo={todo} onToggle={()=>toggle(todo)} onEdit={()=>setEditingItem(todo)}/>)}</div></div></div>}
+      {editingItem&&<TodoModal initial={editingItem==='new'?null:editingItem} companyId={occ.meeting.companyId} meetingScope={where(occ)} team={occ.attendees} defaultOwnerId={me.id} defaultOwnerName={me.name} onClose={()=>setEditingItem(null)} onSaved={()=>{setEditingItem(null);onChange()}}/>}
     </div>
   )
 }
