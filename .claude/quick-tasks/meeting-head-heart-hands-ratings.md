@@ -3,7 +3,7 @@
 **Type:** small change
 **Component:** Traction Maestro endpoint and Havenwood EOS SPA
 **Tracking:** none
-**Status:** in progress <!-- in progress | published, not verified | done -->
+**Status:** published, not verified <!-- in progress | published, not verified | done -->
 
 ## Summary
 
@@ -11,15 +11,15 @@ Add color-coded 1–5 Head, Heart, and Hands ratings with a note for each attend
 
 ## Approach
 
-- [ ] [CODE] Save each attendee's check-in in a separate internal meeting row, scoped to the exact occurrence and attendee.
-- [ ] [CODE] Show the check-in in private meeting sessions, allow edits to earlier dates, and display attendee check-ins read-only to others.
-- [ ] [CODE] Keep check-in rows out of meeting lists and archives. Update endpoint and SPA documentation.
+- [x] [CODE] Save each attendee's check-in in a separate internal meeting row, scoped to the exact occurrence and attendee.
+- [x] [CODE] Show the check-in in private meeting sessions, allow edits to earlier dates, and display attendee check-ins read-only to others.
+- [x] [CODE] Keep check-in rows out of meeting lists and archives. Update endpoint and SPA documentation.
 
 **Sources:** `BlueStep/AGENTS.md`, `bluestep-reference/bsjs-development.md`, existing private meeting occurrence access checks, existing internal `eosMeetings` rows, and the scorecard green/red/amber palette.
 
 ## Verification
 
-Build the SPA and publish the endpoint. Check that ratings save to the selected date, that a second attendee can see the check-in but cannot edit it, that each attendee can edit only their own values, and that a non-attendee cannot read or save check-ins. The current browser account is the meeting host; a developer or client must run the second-attendee and non-attendee checks with separate accounts.
+The SPA build passed. The endpoint compiled and published with no errors. Check that ratings save to the selected date, that a second attendee can see the check-in but cannot edit it, that each attendee can edit only their own values, and that a non-attendee cannot read or save check-ins. The current browser account is the meeting host; a developer or client must run the second-attendee and non-attendee checks with separate accounts.
 
 ## Notes
 
