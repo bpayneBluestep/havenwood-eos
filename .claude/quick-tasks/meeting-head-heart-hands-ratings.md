@@ -3,7 +3,7 @@
 **Type:** small change
 **Component:** Traction Maestro endpoint and Havenwood EOS SPA
 **Tracking:** none
-**Status:** in progress <!-- in progress | published, not verified | done -->
+**Status:** published, not verified <!-- in progress | published, not verified | done -->
 
 ## Summary
 
@@ -19,7 +19,7 @@ Add color-coded 1–5 Head, Heart, and Hands ratings with a note for each attend
 
 ## Verification
 
-Build the SPA and publish the endpoint. Check that ratings save to the selected date, that a second attendee can see the check-in but cannot edit it, that each attendee can edit only their own values, and that a non-attendee cannot read or save check-ins. The current browser account is the meeting host; a developer or client must run the second-attendee and non-attendee checks with separate accounts.
+The SPA build passed. The endpoint compiled and published with no errors. Check that ratings save to the selected date, that a second attendee can see the check-in but cannot edit it, that each attendee can edit only their own values, and that a non-attendee cannot read or save check-ins. The current browser account is the meeting host; a developer or client must run the second-attendee and non-attendee checks with separate accounts.
 
 ## Notes
 
