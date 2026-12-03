@@ -16,6 +16,7 @@ The private meeting helper text was a flex item beside the buttons. It forced th
 
 - [x] Group the start button and its helper text.
 - [x] Keep the past-meeting button beside the start button at all viewport widths.
+- [x] Center the buttons vertically with the meeting selectors.
 - [x] Build the app and publish the change.
 
 ## Verification

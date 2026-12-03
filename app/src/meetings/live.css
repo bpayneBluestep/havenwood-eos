@@ -140,13 +140,13 @@
 .meeting-lobby__symbol { display:grid; place-items:center; width:46px; height:46px; flex-shrink:0; border-radius:14px; background:#edf4ff; color:#2468c7; }
 .meeting-lobby__intro h2 { margin:0; font-size:18px; font-weight:600; letter-spacing:-.3px; }
 .meeting-lobby__setup { display:flex; align-items:flex-start; flex-wrap:wrap; width:800px; max-width:100%; box-sizing:border-box; gap:14px; padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--panel-2); }
-.meeting-lobby__setup label { display:flex; flex-direction:column; gap:8px; flex:0 1 200px; min-width:160px; font-size:12px; font-weight:500; color:var(--muted); }
+.meeting-lobby__setup label { display:flex; flex-direction:column; gap:8px; flex:0 1 180px; min-width:140px; font-size:12px; font-weight:500; color:var(--muted); }
 .meeting-lobby__setup .select { width:100% !important; max-width:none !important; min-height:40px; background-color:var(--panel); border-color:var(--border-2); border-radius:8px; color:var(--fg); font-size:14px; }
-.meeting-lobby__actions { display:flex; align-items:flex-start; gap:14px; }
-.meeting-lobby__primary-action { display:grid; gap:8px; width:170px; }
+.meeting-lobby__actions { display:flex; align-items:flex-start; gap:14px; margin-top:22px; }
+.meeting-lobby__primary-action { display:grid; gap:8px; width:160px; }
 .meeting-lobby__primary-action .btn,.meeting-lobby__past { width:100%; min-height:40px; padding:0 10px; border-radius:8px; white-space:nowrap; }
-.meeting-lobby__past { width:150px; }
+.meeting-lobby__past { width:140px; }
 .meeting-lobby__primary-action .field__hint { line-height:1.4; }
 .meeting-lobby__empty { margin:16px 0 0; color:var(--muted); font-size:12px; }
 .meeting-lobby>.rows .rowitem { margin-top:16px; border:1px solid var(--border); border-radius:10px; padding:14px; }
-@media(max-width:650px) { .meeting-lobby { padding:18px !important; } .meeting-lobby__heading { align-items:flex-start; gap:12px; } .meeting-lobby__setup { flex-wrap:wrap; padding:14px; } .meeting-lobby__setup label { min-width:120px; } .meeting-lobby__actions { display:grid; grid-template-columns:1fr 1fr; width:100%; align-items:start; } .meeting-lobby__primary-action { width:100%; } .meeting-lobby__intro p { max-width:180px; line-height:1.5; } }
+@media(max-width:650px) { .meeting-lobby { padding:18px !important; } .meeting-lobby__heading { align-items:flex-start; gap:12px; } .meeting-lobby__setup { flex-wrap:wrap; padding:14px; } .meeting-lobby__setup label { min-width:120px; } .meeting-lobby__actions { display:grid; grid-template-columns:1fr 1fr; width:100%; align-items:start; margin-top:0; } .meeting-lobby__primary-action { width:100%; } .meeting-lobby__intro p { max-width:180px; line-height:1.5; } }
