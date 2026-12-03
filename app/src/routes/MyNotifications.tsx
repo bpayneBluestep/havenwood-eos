@@ -1,44 +1,43 @@
-import {useState} from 'react'
+import {useEffect,useState} from 'react'
+import {getMyNotificationPreferences,saveMyNotificationPreferences} from '../api'
+import type {DueReminder,NotificationChannels,NotificationPreferences} from '../api'
 import {useApp} from '../state'
 
-type Channels={email:boolean;text:boolean}
-type Reminder=Channels&{id:string;when:'before'|'on'|'after';days:number}
-type Draft={assignment:Channels;reminders:Reminder[]}
+type Draft={assignment:NotificationChannels;reminders:DueReminder[]}
 const defaults=():Draft=>({assignment:{email:true,text:false},reminders:[{id:'three-days',when:'before',days:3,email:true,text:false}]})
-function readDraft(key:string):Draft {
- try {
-  const draft=JSON.parse(localStorage.getItem(key)||'null')
-  if(draft&&typeof draft.assignment?.email==='boolean'&&typeof draft.assignment?.text==='boolean'&&Array.isArray(draft.reminders)&&draft.reminders.length<=20&&draft.reminders.every((r:any)=>typeof r.id==='string'&&['before','on','after'].includes(r.when)&&Number.isInteger(r.days)&&r.days>=0&&r.days<=365&&typeof r.email==='boolean'&&typeof r.text==='boolean'))return draft
- }catch{}
- return defaults()
-}
+function draftOf(value:NotificationPreferences):Draft{return {assignment:{...value.assignment},reminders:value.reminders.map(reminder=>({...reminder}))}}
+function id():string{return typeof crypto!=='undefined'&&'randomUUID'in crypto?crypto.randomUUID():`reminder-${Date.now()}-${Math.random().toString(36).slice(2)}`}
+
 export default function MyNotifications({embedded=false}:{embedded?:boolean}) {
  const {me}=useApp()
- return <NotificationDraft key={me.id} userId={me.id} embedded={embedded}/>
+ return <NotificationSettings key={me.id} embedded={embedded}/>
 }
-function NotificationDraft({userId,embedded}:{userId:string;embedded:boolean}) {
- const key=`eos:notification-draft:v1:${userId}`
- const [draft,setDraft]=useState<Draft>(()=>readDraft(key))
- const [status,setStatus]=useState('Draft only. Delivery is not connected.')
- const update=(next:Draft)=>{
-  setDraft(next)
-  try{localStorage.setItem(key,JSON.stringify(next));setStatus('Draft saved in this browser. Delivery is not connected.')}
-  catch{setStatus('This browser could not save the draft. Keep this page open to retain your changes.')}
- }
- const channels=(value:Channels,change:(next:Channels)=>void,label:string)=><div className="notification-channels">{(['email','text'] as const).map(channel=><label key={channel}><input type="checkbox" checked={value[channel]} aria-label={`${label}: ${channel==='email'?'Email':'Text'}`} onChange={event=>change({...value,[channel]:event.target.checked})}/>{channel==='email'?'Email':'Text'}</label>)}</div>
+
+function NotificationSettings({embedded}:{embedded:boolean}) {
+ const [draft,setDraft]=useState<Draft>(defaults)
+ const [saved,setSaved]=useState<Draft>(defaults)
+ const [rev,setRev]=useState(0)
+ const [loading,setLoading]=useState(true)
+ const [saving,setSaving]=useState(false)
+ const [status,setStatus]=useState('Loading your saved settings…')
+ useEffect(()=>{let live=true;getMyNotificationPreferences().then(value=>{if(!live)return;const next=draftOf(value);setDraft(next);setSaved(next);setRev(value.rev);setStatus('Settings loaded.')}).catch(error=>{if(live)setStatus(error.message||'Could not load your saved settings.')}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[])
+ const update=(next:Draft)=>{setDraft(next);setStatus('You have unsaved changes.')}
+ const save=async()=>{setSaving(true);setStatus('Saving…');try{const value=await saveMyNotificationPreferences(draft,rev);const next=draftOf(value);setDraft(next);setSaved(next);setRev(value.rev);setStatus('Your settings are saved. Email notifications are active.')}catch(error:any){setStatus(error.message||'Could not save your settings. Reload the page and try again.')}finally{setSaving(false)}}
+ const channels=(value:NotificationChannels,change:(next:NotificationChannels)=>void,label:string)=><div className="notification-channels"><label><input type="checkbox" checked={value.email} disabled={loading||saving} aria-label={`${label}: Email`} onChange={event=>change({...value,email:event.target.checked})}/>Email</label><label title="Text messages need a verified phone number."><input type="checkbox" checked={false} disabled aria-label={`${label}: Text unavailable`}/>Text <span className="muted">(phone setup needed)</span></label></div>
+ const changed=JSON.stringify(draft)!==JSON.stringify(saved)
  return <section className={embedded?'notification-settings':'page notification-settings'} aria-label="My Notifications">
-  <div className="page__head"><div><h1>My Notifications</h1><p className="page__sub">Choose how you want to receive Action Item alerts.</p></div><span className="pill pill--muted">Not connected</span></div>
-  <div className="card card__body notification-notice"><strong>No emails or texts will be sent.</strong><p>These choices are a draft stored only in this browser for your account. They do not sync to other devices. Email and text delivery will be connected later. Text messages will also need a verified phone number.</p></div>
+  <div className="page__head"><div><h1>My Notifications</h1><p className="page__sub">Choose which Action Item emails you receive.</p></div><span className="pill pill--muted">Email active</span></div>
+  <div className="card card__body notification-notice"><strong>Email alerts are active.</strong><p>Your settings save to your TenK account. Due date reminders run each day at 8:00 a.m. Mountain time. Text alerts need a verified phone number.</p></div>
   <div className="card card__body"><h2>When an Action Item is assigned to me</h2><p className="muted">Default: email with the Action Item details.</p>{channels(draft.assignment,assignment=>update({...draft,assignment}),'Assignment')}</div>
-  <div className="card card__body"><h2>Due date reminders</h2><p className="muted">Default: email 3 days before the due date. Add reminders before, on, or after the due date.</p>
+  <div className="card card__body"><h2>Due date reminders</h2><p className="muted">Choose reminder times before, on, or after the due date.</p>
    {draft.reminders.map((rule,index)=><div className="notification-rule" key={rule.id} role="group" aria-label={`Reminder ${index+1}`}>
-    <label>When<select className="select" value={rule.when} onChange={event=>update({...draft,reminders:draft.reminders.map(r=>r.id===rule.id?{...r,when:event.target.value as Reminder['when']}:r)})}><option value="before">Before due date</option><option value="on">On due date</option><option value="after">After due date</option></select></label>
-    {rule.when!=='on'&&<label>Days<input className="input" type="number" min={0} max={365} value={rule.days} onChange={event=>{const days=Number(event.target.value);if(Number.isInteger(days)&&days>=0&&days<=365)update({...draft,reminders:draft.reminders.map(r=>r.id===rule.id?{...r,days}:r)})}}/></label>}
+    <label>When<select className="select" value={rule.when} disabled={loading||saving} onChange={event=>update({...draft,reminders:draft.reminders.map(r=>r.id===rule.id?{...r,when:event.target.value as DueReminder['when'],days:event.target.value==='on'?0:r.days}:r)})}><option value="before">Before due date</option><option value="on">On due date</option><option value="after">After due date</option></select></label>
+    {rule.when!=='on'&&<label>Days<input className="input" type="number" min={0} max={365} value={rule.days} disabled={loading||saving} onChange={event=>{const days=Number(event.target.value);if(Number.isInteger(days)&&days>=0&&days<=365)update({...draft,reminders:draft.reminders.map(r=>r.id===rule.id?{...r,days}:r)})}}/></label>}
     {channels(rule,value=>update({...draft,reminders:draft.reminders.map(r=>r.id===rule.id?{...r,...value}:r)}),`Reminder ${index+1}`)}
-    <button className="btn btn--sm" aria-label={`Remove reminder ${index+1}`} onClick={()=>update({...draft,reminders:draft.reminders.filter(r=>r.id!==rule.id)})}>Remove</button>
+    <button className="btn btn--sm" disabled={loading||saving} aria-label={`Remove reminder ${index+1}`} onClick={()=>update({...draft,reminders:draft.reminders.filter(r=>r.id!==rule.id)})}>Remove</button>
    </div>)}
-   <button className="btn" disabled={draft.reminders.length>=20} onClick={()=>update({...draft,reminders:[...draft.reminders,{id:crypto.randomUUID(),when:'after',days:1,email:true,text:false}]})}>+ Add reminder</button>
+   <button className="btn" disabled={loading||saving||draft.reminders.length>=20} onClick={()=>update({...draft,reminders:[...draft.reminders,{id:id(),when:'after',days:1,email:true,text:false}]})}>+ Add reminder</button>
   </div>
-  <p className="muted" role="status">{status}</p>
+  <div className="notification-save"><button className="btn btn--primary" disabled={loading||saving||!changed} onClick={save}>{saving?'Saving…':'Save notification settings'}</button><p className="muted" role="status">{status}</p></div>
  </section>
 }

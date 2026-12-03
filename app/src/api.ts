@@ -789,6 +789,12 @@ export interface LiveMeetingListing {companyId:string;companyName:string;session
 export const getLiveMeetingDirectory=():Promise<{rows:LiveMeetingListing[]}>=>get('liveMeetingDirectory',{})
 
 export interface MemberProfileReply {personId:string;fullName:string;profile:import('../../platform/memberProfile').MemberProfile}
+
+export interface NotificationChannels {email:boolean;text:boolean}
+export interface DueReminder extends NotificationChannels {id:string;when:'before'|'on'|'after';days:number}
+export interface NotificationPreferences {assignment:NotificationChannels;reminders:DueReminder[];rev:number;updatedAt:string}
+export const getMyNotificationPreferences=():Promise<NotificationPreferences>=>get('myNotificationPreferences')
+export const saveMyNotificationPreferences=(preferences:Omit<NotificationPreferences,'rev'|'updatedAt'>,rev:number):Promise<NotificationPreferences>=>post('saveMyNotificationPreferences',{preferences,rev})
 export const getMemberProfile=(personId?:string):Promise<MemberProfileReply>=>get(personId?'adminMemberProfile':'myProfile',personId?{personId}:{})
 export const saveMemberProfile=(profile:{preferredName:string;photo:string;initials?:string;rev:number},personId?:string):Promise<MemberProfileReply>=>post(personId?'adminSaveMemberProfile':'saveMyProfile',{...profile,...(personId?{personId}:{})})
 

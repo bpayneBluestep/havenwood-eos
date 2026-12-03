@@ -5,7 +5,7 @@ import {RockModal} from './Rocks'
 import type {Todo,Rock} from '../api'
 import {useTableColumns} from '../components/TableColumns'
 import {useNameForSort} from '../lib/memberProfiles'
-import {compareDates} from '../lib/listModel'
+import {compareDates,newestPeriods} from '../lib/listModel'
 import {rockStatus} from '../rocks/model'
 import {useToday} from '../lib/useToday'
 import { Fragment, useCallback, useEffect, useState } from 'react'
@@ -49,6 +49,7 @@ export default function My90() {
   const overdue = openTodos.filter(t => t.dueDate && t.dueDate < today)
   const offTrack = data ? rocks.filter(r => r.status === 'off_track') : []
   const allRockMilestones=rocks.flatMap(rock=>rock.milestones)
+  const scorecardPeriods=data?.measurables[0]?newestPeriods(data.measurables[0].cells.map(cell=>cell.periodKey)).slice(0,6):[]
   const completeMilestones=allRockMilestones.filter(milestone=>milestone.done).length
   const lateMilestones=allRockMilestones.filter(milestone=>!milestone.done&&milestone.dueDate&&milestone.dueDate<today).length
 
@@ -183,8 +184,8 @@ export default function My90() {
                     <thead>
                       <tr>
                         <th className="c-meas">Measurable</th><th>Team</th><th>Goal</th>
-                        {data.measurables[0].cells.slice(-6).map(c => (
-                          <th key={c.periodKey} title={c.periodKey}>{shortPeriod(c.periodKey)}{weekSundayLabel(c.periodKey)&&<div className="week-date">{weekSundayLabel(c.periodKey)}</div>}</th>
+                        {scorecardPeriods.map(period => (
+                          <th key={period} title={period}>{shortPeriod(period)}{weekSundayLabel(period)&&<div className="week-date">{weekSundayLabel(period)}</div>}</th>
                         ))}
                         <th className="c-fill" aria-hidden="true" />
                       </tr>
@@ -197,12 +198,15 @@ export default function My90() {
                           </th>
                           <td className="dashboard-scorecard-team" title={m.companyName}>{m.companyName||'—'}</td>
                           <td className="dashboard-scorecard-goal">{fmtGoal(m.goal,m.valueType)}</td>
-                          {m.cells.slice(-6).map(c => (
-                            <td key={c.periodKey} className={cellClass(c.status)}>
-                              {cellMark(c.status) && <span className="cell__mark" aria-hidden="true">{cellMark(c.status)}</span>}
-                              <div className="cell__in">{c.value === null ? '' : c.value}</div>
+                          {scorecardPeriods.map(period => {
+                            const cell=m.cells.find(value=>value.periodKey===period)
+                            return (
+                            <td key={period} className={cellClass(cell?.status||'empty')}>
+                              {cell&&cellMark(cell.status) && <span className="cell__mark" aria-hidden="true">{cellMark(cell.status)}</span>}
+                              <div className="cell__in">{cell?.value === null || cell?.value === undefined ? '' : cell.value}</div>
                             </td>
-                          ))}
+                            )
+                          })}
                           <td className="c-fill" aria-hidden="true" />
                         </tr>
                       ))}
