@@ -792,7 +792,7 @@ export interface MemberProfileReply {personId:string;fullName:string;profile:imp
 
 export interface NotificationChannels {email:boolean;text:boolean}
 export interface DueReminder extends NotificationChannels {id:string;when:'before'|'on'|'after';days:number}
-export interface NotificationPreferences {assignment:NotificationChannels;reminders:DueReminder[];rev:number;updatedAt:string}
+export interface NotificationPreferences {phone:string;assignment:NotificationChannels;reminders:DueReminder[];rev:number;updatedAt:string}
 export const getMyNotificationPreferences=():Promise<NotificationPreferences>=>get('myNotificationPreferences')
 export const saveMyNotificationPreferences=(preferences:Omit<NotificationPreferences,'rev'|'updatedAt'>,rev:number):Promise<NotificationPreferences>=>post('saveMyNotificationPreferences',{preferences,rev})
 export const getMemberProfile=(personId?:string):Promise<MemberProfileReply>=>get(personId?'adminMemberProfile':'myProfile',personId?{personId}:{})
