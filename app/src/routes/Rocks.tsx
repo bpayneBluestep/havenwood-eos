@@ -25,7 +25,7 @@ import AssignedTeamsField from '../components/AssignedTeamsField'
  * Status follows milestone completion and overdue dates. Rocks without
  * milestones retain their owner's status.
  */
-export default function Rocks({embedded=false,companyId,initialRows}:{embedded?:boolean;companyId?:string;initialRows?:Rock[]}) {
+export default function Rocks({embedded=false,companyId,initialRows,headingLabel}:{embedded?:boolean;companyId?:string;initialRows?:Rock[];headingLabel?:string}) {
   const { company:activeCompany,companies, team:currentTeam, teams, me } = useApp()
   const targetCompanyId=companyId||activeCompany.id
   const company=companies.find(item=>item.id===targetCompanyId)||activeCompany
@@ -73,6 +73,7 @@ export default function Rocks({embedded=false,companyId,initialRows}:{embedded?:
       <div className="page__head">
         <div>
           {!embedded&&<h1>Rocks</h1>}
+          {embedded&&headingLabel&&<h2>{headingLabel}</h2>}
           <div className="page__sub">
             {scope === 'own'
               ? `3–7 priorities for ${quarter}, each with one accountable owner. Status follows milestone dates and completion.`
