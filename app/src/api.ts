@@ -115,13 +115,13 @@ export async function post(action: string, payload: Record<string, unknown> = {}
 }
 
 /** Send a short, normalized audio clip to BlueStep. Audio stays in the browser until this call. */
-export async function transcribeVoiceDictation(pcm16: ArrayBuffer): Promise<string> {
+export async function transcribeVoiceDictation(pcm16: ArrayBuffer, onPartial?: (text: string) => void): Promise<string> {
   let res: Response
   try {
     res = await fetch(`${MAESTRO_URL}?action=voiceDictate`, {
       method: 'POST',
       headers: {
-        Accept: 'application/json',
+        Accept: 'application/x-ndjson, application/json',
         'Content-Type': 'audio/pcm;rate=24000;channels=1',
       },
       credentials: 'include',
@@ -131,10 +131,50 @@ export async function transcribeVoiceDictation(pcm16: ArrayBuffer): Promise<stri
   } catch {
     throw new ApiError('Could not reach TenK. Check your connection.', { code: 'NETWORK' })
   }
-  const data = await handle(res)
-  const text = typeof data?.text === 'string' ? data.text.trim() : ''
-  if (!text) throw new ApiError('No speech was recognized. Record a new clip or type your text.', { code: 'DICTATION_EMPTY', status: res.status })
-  return text
+  const contentType = res.headers?.get('content-type')?.toLowerCase() || ''
+  if (!contentType.includes('application/x-ndjson')) {
+    const data = await handle(res)
+    const text = typeof data?.text === 'string' ? data.text.trim() : ''
+    if (!text) throw new ApiError('No speech was recognized. Record a new clip or type your text.', { code: 'DICTATION_EMPTY', status: res.status })
+    onPartial?.(text)
+    return text
+  }
+
+  if (!res.ok) throw new ApiError(`Dictation failed (HTTP ${res.status}).`, {code:'DICTATION_FAILED',status:res.status})
+  if (!res.body) throw new ApiError('The transcript stream ended early. Record a new clip or type your text.', {code:'DICTATION_FAILED',status:res.status})
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let pending = ''
+  let partial = ''
+  let transcript = ''
+  let completed = false
+  const readEvent = (line: string) => {
+    if (!line.trim()) return
+    let event: any
+    try { event = JSON.parse(line) } catch { throw new ApiError('The transcript response was invalid. Record a new clip or type your text.', {code:'DICTATION_FAILED',status:res.status}) }
+    if (event.type === 'delta' && typeof event.text === 'string') {
+      partial += event.text
+      onPartial?.(partial)
+    } else if (event.type === 'done' && typeof event.text === 'string') {
+      transcript = event.text.trim()
+      if (transcript && transcript !== partial) onPartial?.(transcript)
+      completed = true
+    } else if (event.type === 'error') {
+      throw new ApiError(typeof event.detail === 'string' ? event.detail : 'Voice dictation failed. Record a new clip or type your text.', {code:typeof event.error === 'string' ? event.error : 'DICTATION_FAILED',status:res.status})
+    }
+  }
+  while (true) {
+    const {value, done} = await reader.read()
+    pending += decoder.decode(value || new Uint8Array(), {stream:!done})
+    const lines = pending.split('\n')
+    pending = lines.pop() || ''
+    for (const line of lines) readEvent(line)
+    if (done) break
+  }
+  readEvent(pending)
+  if (!completed) throw new ApiError('The transcript stream ended early. Record a new clip or type your text.', {code:'DICTATION_FAILED',status:res.status})
+  if (!transcript) throw new ApiError('No speech was recognized. Record a new clip or type your text.', {code:'DICTATION_EMPTY',status:res.status})
+  return transcript
 }
 
 // ---------------------------------------------------------------- shared types

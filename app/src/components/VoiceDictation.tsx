@@ -9,6 +9,9 @@ type TextTarget = HTMLInputElement | HTMLTextAreaElement | HTMLElement
 type CaretSnapshot =
   | {kind: 'text'; start: number | null; end: number | null}
   | {kind: 'range'; range: Range | null}
+type PartialInsertion =
+  | {kind: 'text'; target: HTMLInputElement | HTMLTextAreaElement; original: string; start: number; end: number}
+  | {kind: 'rich'; target: HTMLElement; node: Text; before: string; after: string}
 
 function getTargetLabel(target: TextTarget | null, label?: string): string {
   if (label?.trim()) return label.trim()
@@ -97,6 +100,67 @@ export function insertDictatedText(target: TextTarget, text: string, caret: Care
   target.dispatchEvent(inputEvent)
 }
 
+/** Replace the partial transcript while the model streams its response. */
+export function replaceDictatedText(target: TextTarget, text: string, caret: CaretSnapshot, current: PartialInsertion | null): PartialInsertion {
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+    const start = caret.kind === 'text' && caret.start !== null ? caret.start : target.value.length
+    const end = caret.kind === 'text' && caret.end !== null ? caret.end : start
+    const insertion = current?.kind === 'text' && current.target === target
+      ? current
+      : {kind:'text' as const,target,original:target.value,start,end}
+    const prefix = insertion.original.slice(0, insertion.start)
+    const suffix = insertion.original.slice(insertion.end)
+    const before = prefix && !/\s$/.test(prefix) ? ' ' : ''
+    const after = suffix && !/^\s/.test(suffix) ? ' ' : ''
+    const nextValue = prefix + before + text + after + suffix
+    const nextCaret = (prefix + before + text).length
+    const proto = target instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+    if (setter) setter.call(target, nextValue)
+    else target.value = nextValue
+    target.dispatchEvent(new Event('input', {bubbles:true}))
+    target.focus()
+    try { target.setSelectionRange(nextCaret, nextCaret) } catch { /* Some input types do not support selection. */ }
+    return insertion
+  }
+
+  let insertion = current?.kind === 'rich' && current.target === target && current.node.isConnected ? current : null
+  if (!insertion) {
+    let range = caret.kind === 'range' && caret.range ? caret.range.cloneRange() : null
+    if (!range || !target.contains(range.commonAncestorContainer)) {
+      range = document.createRange()
+      range.selectNodeContents(target)
+      range.collapse(false)
+    }
+    const beforeRange = document.createRange()
+    beforeRange.selectNodeContents(target)
+    beforeRange.setEnd(range.startContainer, range.startOffset)
+    const afterRange = document.createRange()
+    afterRange.selectNodeContents(target)
+    afterRange.setStart(range.endContainer, range.endOffset)
+    const prefix = beforeRange.toString()
+    const suffix = afterRange.toString()
+    const before = prefix && !/\s$/.test(prefix) ? ' ' : ''
+    const after = suffix && !/^\s/.test(suffix) ? ' ' : ''
+    range.deleteContents()
+    const node = document.createTextNode('')
+    range.insertNode(node)
+    insertion = {kind:'rich',target,node,before,after}
+  }
+  insertion.node.nodeValue = insertion.before + text + insertion.after
+  const selection = window.getSelection()
+  if (selection) {
+    const range = document.createRange()
+    range.setStart(insertion.node, (insertion.before + text).length)
+    range.collapse(true)
+    selection.removeAllRanges()
+    selection.addRange(range)
+  }
+  target.focus()
+  target.dispatchEvent(new Event('input', {bubbles:true}))
+  return insertion
+}
+
 function setRef<T>(ref: ForwardedRef<T>, value: T | null): void {
   if (typeof ref === 'function') ref(value)
   else if (ref) (ref as {current: T | null}).current = value
@@ -152,6 +216,7 @@ export function VoiceDictationButton({targetRef, label, disabled = false}: {
   const chunksRef = useRef<Blob[]>([])
   const cancelledRef = useRef(false)
   const caretRef = useRef<CaretSnapshot | null>(null)
+  const partialInsertionRef = useRef<PartialInsertion | null>(null)
   const timeoutRef = useRef<number | null>(null)
   const mountedRef = useRef(true)
 
@@ -175,15 +240,19 @@ export function VoiceDictationButton({targetRef, label, disabled = false}: {
       chunksRef.current = []
       if (!blob.size) throw new Error('No audio was recorded. Try again or type your text.')
       const pcm = await toPcm16Mono24k(blob)
-      const transcript = await transcribeVoiceDictation(pcm)
       const target = targetRef.current
       const caret = caretRef.current
-      if (target?.isConnected && caret) insertDictatedText(target, transcript, caret)
-      else throw new Error('This field is no longer available. Dictate again in an open field.')
+      if (!target?.isConnected || !caret) throw new Error('This field is no longer available. Dictate again in an open field.')
+      const transcript = await transcribeVoiceDictation(pcm, partial => {
+        if (target.isConnected) partialInsertionRef.current = replaceDictatedText(target, partial, caret, partialInsertionRef.current)
+      })
+      if (!partialInsertionRef.current && target.isConnected) insertDictatedText(target, transcript, caret)
     } catch (failure) {
       if (mountedRef.current) setError(failure instanceof Error ? failure.message : 'Dictation failed. Type your text or try again.')
     } finally {
       releaseCapture()
+      partialInsertionRef.current = null
+      caretRef.current = null
       if (mountedRef.current) setPhase('idle')
     }
   }, [releaseCapture, targetRef])
@@ -191,6 +260,8 @@ export function VoiceDictationButton({targetRef, label, disabled = false}: {
   const cancel = useCallback(() => {
     cancelledRef.current = true
     chunksRef.current = []
+    partialInsertionRef.current = null
+    caretRef.current = null
     const recorder = recorderRef.current
     if (recorder && recorder.state !== 'inactive') recorder.stop()
     releaseCapture()
@@ -208,7 +279,7 @@ export function VoiceDictationButton({targetRef, label, disabled = false}: {
     cancelledRef.current = false
     setPhase('requesting')
     const target = targetRef.current
-    if (target) caretRef.current = captureCaret(target)
+    if (target && !caretRef.current) caretRef.current = captureCaret(target)
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setPhase('idle')
       setError('Voice dictation is not supported in this browser. Type your text instead.')
@@ -266,15 +337,17 @@ export function VoiceDictationButton({targetRef, label, disabled = false}: {
   return <span className="voice-dictation">
     <button
       type="button"
-      className="voice-dictation__button"
+      className={`voice-dictation__button${phase === 'recording' ? ' voice-dictation__button--recording' : ''}`}
       aria-label={buttonLabel}
       aria-description="Audio is sent to BlueStep's OpenAI service and is not stored by TenK."
-      title="Audio is sent to BlueStep's OpenAI service and is not stored by TenK."
+      title={phase === 'recording' ? 'Stop recording and transcribe' : "Audio is sent to BlueStep's OpenAI service and is not stored by TenK."}
       disabled={disabled || phase === 'requesting' || phase === 'processing'}
-      onPointerDown={() => { const target = targetRef.current; if (target) caretRef.current = captureCaret(target) }}
+      onPointerDown={() => { const target = targetRef.current; if (target && phase !== 'recording' && phase !== 'processing') caretRef.current = captureCaret(target) }}
       onClick={() => phase === 'recording' ? stop() : void start()}
     >
-      <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v4m-4 0h8"/></svg>
+      {phase === 'recording'
+        ? <><svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="6" y="6" width="12" height="12" rx="1"/></svg><span aria-hidden="true">Stop</span></>
+        : <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v4m-4 0h8"/></svg>}
     </button>
     {phase === 'recording' && <button type="button" className="voice-dictation__cancel" onClick={cancel}>Cancel</button>}
     {phase !== 'idle' && <span className="voice-dictation__status" role="status">{phase === 'requesting' ? 'Waiting for microphone access…' : phase === 'recording' ? 'Recording. Audio is sent to BlueStep OpenAI and is not stored.' : 'Transcribing…'}</span>}
