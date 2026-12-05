@@ -3,6 +3,7 @@ import {useApp} from '../state'
 import {notifyTestRecent, notifyTestSend} from '../api'
 import type {NotifyChannel, NotifySend} from '../api'
 import {formatUsPhone, normalizeUsPhone, validateEmailSend, validateTextSend} from '../../../platform/notifications'
+import {VoiceDictationInput, VoiceDictationTextarea} from '../components/VoiceDictation'
 
 /*
  * Admin → Email and Text Testing. A system admin sends a test email or text to any address or
@@ -64,13 +65,13 @@ function SendCard({channel, defaultTo, onSent}: {channel: NotifyChannel; default
       ? 'Saves a System Notification History entry. Its formula sends the email.'
       : 'Saves a Twilio Log entry. Its formula sends the text through Twilio. US numbers only.'}</p>
     <label>To
-      <input className="input" type={email ? 'email' : 'tel'} value={to} placeholder={email ? 'name@example.com' : '(555) 555-0100'} onChange={e => setTo(e.target.value)} aria-label={`${label} to`}/>
+      <VoiceDictationInput className="input" type={email ? 'email' : 'tel'} value={to} placeholder={email ? 'name@example.com' : '(555) 555-0100'} onChange={e => setTo(e.target.value)} aria-label={`${label} to`}/>
     </label>
     {email && <label>Subject
-      <input className="input" value={subject} onChange={e => setSubject(e.target.value)} aria-label="Email subject"/>
+      <VoiceDictationInput className="input" value={subject} onChange={e => setSubject(e.target.value)} aria-label="Email subject"/>
     </label>}
     <label>Message
-      <textarea className="input" rows={email ? 5 : 3} value={message} onChange={e => setMessage(e.target.value)} aria-label={`${label} message`}/>
+      <VoiceDictationTextarea className="input" rows={email ? 5 : 3} value={message} onChange={e => setMessage(e.target.value)} aria-label={`${label} message`}/>
     </label>
     {!email && <p className="muted">Sent with "[TenK test]" in front so it can be told apart in the Twilio Log.</p>}
     <div className="notify-card__actions">

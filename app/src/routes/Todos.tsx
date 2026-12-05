@@ -19,6 +19,7 @@ import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 import AssignedTeamsField from '../components/AssignedTeamsField'
 import {reconcileRows} from '../lib/reconcileRows'
+import {VoiceDictationInput, VoiceDictationTextarea} from '../components/VoiceDictation'
 
 function actionItemsVisibleOnTeam(rows:Todo[]|undefined,teamId:string):Todo[]|undefined {
   return rows?.filter(row=>!row.personal&&(!row.meetingId||row.assignedTeamIds?.includes(teamId)))
@@ -289,11 +290,11 @@ export function TodoModal({
       <fieldset className="edit-fields" disabled={readOnly || busy}>
       <div className="field">
         <label htmlFor="t-title">Action Item</label>
-        <input id="t-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)} />
+        <VoiceDictationInput id="t-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)} />
       </div>
       <div className="field">
         <label htmlFor="t-desc">Notes <span className="faint">(optional)</span></label>
-        <textarea id="t-desc" className="textarea" value={description} onChange={e => setDescription(e.target.value)} />
+        <VoiceDictationTextarea id="t-desc" className="textarea" value={description} onChange={e => setDescription(e.target.value)} />
       </div>
       <div className="row2">
         <div className="field">

@@ -929,3 +929,18 @@ input, select, textarea { font: inherit; color: inherit; }
 .notify-status--sent { color:var(--green); }
 .notify-status--failed { color:var(--red); }
 @media (max-width:640px) { .notify-recent th:nth-child(2), .notify-recent td:nth-child(2) { display:none; } }
+
+/* Dictation controls for editable text fields. */
+.voice-entry { position:relative; display:block; width:100%; min-width:0; }
+.voice-entry__control { width:100%; padding-right:94px!important; }
+.voice-entry--textarea .voice-entry__control { padding-top:40px!important; }
+.voice-dictation { position:absolute; z-index:2; top:4px; right:4px; display:flex; align-items:center; gap:4px; max-width:calc(100% - 8px); }
+.voice-dictation__button,.voice-dictation__cancel { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:28px; padding:3px 7px; border:1px solid var(--border-2); border-radius:5px; background:var(--panel); color:var(--fg-2); font-size:11px; font-weight:600; white-space:nowrap; }
+.voice-dictation__button:hover,.voice-dictation__cancel:hover { border-color:var(--accent); color:var(--accent); }
+.voice-dictation__button:focus-visible,.voice-dictation__cancel:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.voice-dictation__button:disabled { cursor:wait; opacity:.7; }
+.voice-dictation__button svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.voice-dictation__cancel { color:var(--red); }
+.voice-dictation__status,.voice-dictation__error { position:absolute; top:calc(100% + 4px); right:0; display:block; width:max-content; max-width:min(340px,80vw); padding:5px 8px; border:1px solid var(--border); border-radius:5px; background:var(--panel); box-shadow:var(--shadow); color:var(--muted); font-size:11px; line-height:1.35; white-space:normal; }
+.voice-dictation__error { color:var(--red); border-color:var(--red); }
+@media(max-width:520px) { .voice-dictation__button,.voice-dictation__cancel { min-height:30px; padding:4px 6px; } .voice-entry__control { padding-right:90px!important; } }

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {canManageTeamMembers,changeTeamAdmin} from './teamAdministration'
+import {canManageTeamMembers,canRemoveTeamMember,changeTeamAdmin} from './teamAdministration'
 const team={memberIds:['member','other'],adminIds:['member'],archivedAt:null}
 describe('team administration permissions',()=>{
  it('requires both membership and a grant on an active team',()=>{
@@ -15,5 +15,13 @@ describe('team administration permissions',()=>{
  expect(()=>changeTeamAdmin({...team,archivedAt:'2026-01-01'},'other',true,true)).toThrow()
  expect(changeTeamAdmin(team,'member',false,false)).toEqual([])
  expect(team.adminIds).toEqual(['member'])
+ })
+ it('lets team admins remove another member only from their active team',()=>{
+ expect(canRemoveTeamMember(team,'member','other',false)).toBe(true)
+ expect(canRemoveTeamMember(team,'member','member',false)).toBe(false)
+ expect(canRemoveTeamMember(team,'other','member',false)).toBe(false)
+ expect(canRemoveTeamMember(team,'member','outsider',false)).toBe(false)
+ expect(canRemoveTeamMember({...team,archivedAt:'2026-01-01'},'member','other',false)).toBe(false)
+ expect(canRemoveTeamMember(team,'admin','member',true)).toBe(true)
  })
 })

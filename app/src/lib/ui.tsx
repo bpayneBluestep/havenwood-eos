@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import type { CellStatus, Goal, Person } from '../api'
 import { useApp } from '../state'
 import {useMemberDisplay} from './memberProfiles'
+import {VoiceDictationInput} from '../components/VoiceDictation'
 
 /* ------------------------------------------------------------------ format */
 
@@ -296,7 +297,7 @@ export function OwnerPicker({
 
       <div className="field__hint">Choose a person from a team you can access. Assignment does not change team access.</div>
       <div style={{ marginTop: 6 }}>
-        <input
+        <VoiceDictationInput
           className="input"
           placeholder="…or search everyone with access by name"
           value={q}

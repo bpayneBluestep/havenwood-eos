@@ -14,6 +14,7 @@ import AssignedTeamsField from '../components/AssignedTeamsField'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 import {reconcileRows} from '../lib/reconcileRows'
+import {VoiceDictationInput, VoiceDictationTextarea} from '../components/VoiceDictation'
 
 function headlineLinkLabel(headline:Headline) {
   const label=headline.sourceLabel?.trim()
@@ -208,20 +209,20 @@ export function HeadlineForm({
       <ErrorBanner error={err} onDismiss={() => setErr(null)} />
       <div className="field">
         <label htmlFor="h-body">Headline</label>
-        <textarea
+        <VoiceDictationTextarea
           id="h-body" className="textarea" autoFocus value={body}
           onChange={e => setBody(e.target.value)}
           placeholder="Two families completed the parent workshop and asked to co-lead the next one."
         />
         <div className="field__hint">One or two sentences. If it needs discussion, make it an Issue.</div>
       </div>
-      <div className="field"><label htmlFor="h-details">Details (optional)</label><textarea id="h-details" aria-describedby="h-details-hint" className="textarea" value={details} onChange={event=>setDetails(event.target.value)} placeholder="Add background, notes, or other details."/><span id="h-details-hint" className="field__hint">Hidden from the list. Open the headline to review these details.</span></div>
+      <div className="field"><label htmlFor="h-details">Details (optional)</label><VoiceDictationTextarea id="h-details" aria-describedby="h-details-hint" className="textarea" value={details} onChange={event=>setDetails(event.target.value)} placeholder="Add background, notes, or other details."/><span id="h-details-hint" className="field__hint">Hidden from the list. Open the headline to review these details.</span></div>
       {(!privateMeetingScope||itemTeamMapping) && <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy} allowEmpty={!!privateMeetingScope} description={privateMeetingScope?'Leave all teams unchecked to keep this headline private to the meeting. Selected teams can see it as a read-only headline without meeting details.':undefined} />}
       <label className="field">Owner<OwnerPicker team={people} value={ownerId} valueName={ownerName} onChange={(id,name)=>{setOwnerId(id);setOwnerName(name)}}/></label>
       <label className="field"><span><input type="checkbox" checked={permanent} onChange={event=>setPermanent(event.target.checked)}/> Permanent review item</span></label>
       <CadenceBuilder enabled={recurring} value={recurrence} onEnabledChange={setRecurring} onChange={setRecurrence}/>
-      <label className="field">Source URL<input className="input" type="url" placeholder="https://" value={sourceUrl} onChange={event=>setSourceUrl(event.target.value)}/></label>
-      <label className="field">Link button label<input className="input" value={sourceLabel} onChange={event=>setSourceLabel(event.target.value)} maxLength={60}/></label>
+      <label className="field">Source URL<VoiceDictationInput className="input" type="url" placeholder="https://" value={sourceUrl} onChange={event=>setSourceUrl(event.target.value)}/></label>
+      <label className="field">Link button label<VoiceDictationInput className="input" value={sourceLabel} onChange={event=>setSourceLabel(event.target.value)} maxLength={60}/></label>
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         {onCancel && <button className="btn" onClick={onCancel} disabled={busy}>Cancel</button>}
         <button className="btn btn--primary" onClick={submit} disabled={busy || !body.trim()}>

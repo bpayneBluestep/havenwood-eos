@@ -3,6 +3,7 @@ import { dropToIssue, createLinkedTodo } from '../api'
 import type { Origin } from '../api'
 import { useApp } from '../state'
 import { Modal, OwnerPicker, ErrorBanner, plusDaysIso } from '../lib/ui'
+import {VoiceDictationInput, VoiceDictationTextarea} from './VoiceDictation'
 
 /*
  * "Drop to Issue" is the highest-traffic write in the product: it is reachable
@@ -66,11 +67,11 @@ export function DropToIssueModal({
       )}
       <div className="field">
         <label htmlFor="dti-title">Issue</label>
-        <input id="dti-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)} />
+        <VoiceDictationInput id="dti-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)} />
       </div>
       <div className="field">
         <label htmlFor="dti-desc">Context <span className="faint">(optional)</span></label>
-        <textarea id="dti-desc" className="textarea" value={description} onChange={e => setDescription(e.target.value)} />
+        <VoiceDictationTextarea id="dti-desc" className="textarea" value={description} onChange={e => setDescription(e.target.value)} />
       </div>
       <div className="row2">
         <div className="field">
@@ -144,7 +145,7 @@ export function LinkedTodoModal({
       </div>
       <div className="field">
         <label htmlFor="lt-title">What needs doing?</label>
-        <input id="lt-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)} />
+        <VoiceDictationInput id="lt-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)} />
       </div>
       <div className="row2">
         <div className="field">

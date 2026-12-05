@@ -17,6 +17,7 @@ import { MeetingForm, freqLabel } from './Meetings'
 import {useApp} from '../state'
 import {compareDates,compareNames,isOverdue} from '../lib/listModel'
 import {useToday} from '../lib/useToday'
+import {VoiceDictationTextarea} from '../components/VoiceDictation'
 
 /*
  * One private meeting. Pick a date; see who is invited to THAT date and the
@@ -274,7 +275,7 @@ function HeadHeartHandsCard({occ,onChange,onError}:{occ:MeetingOccurrence;onChan
     <div className="meeting-checkin__form">
       <label className="meeting-checkin__date"><span>Check-in date</span><input className="input" type="date" max={occ.date} value={entryDate} disabled={busy} onChange={event=>setEntryDate(event.target.value||occ.date)}/></label>
       {(['head','heart','hands'] as const).map(key=><label className="meeting-checkin__field" key={key}><span>{key==='head'?'Head':key==='heart'?'Heart':'Hands'}</span><select className={`select meeting-checkin__rating meeting-checkin__rating--${ratingTone(ratings[key])}`} aria-label={`${key==='head'?'Head':key==='heart'?'Heart':'Hands'} rating`} value={ratings[key]??''} disabled={busy} onChange={event=>setRatings(current=>({...current,[key]:event.target.value?Number(event.target.value):null}))}><option value="">Not rated</option>{ratingOptions.map(option=><option className={`meeting-checkin__option meeting-checkin__option--${ratingTone(option.value)}`} key={option.value} value={option.value}>{option.label}</option>)}</select></label>)}
-      <label className="meeting-checkin__note"><span>How are you doing?</span><textarea className="textarea" maxLength={1000} value={note} disabled={busy} onChange={event=>setNote(event.target.value)} placeholder="Add a note for the people in this meeting."/></label>
+      <label className="meeting-checkin__note"><span>How are you doing?</span><VoiceDictationTextarea className="textarea" maxLength={1000} value={note} disabled={busy} onChange={event=>setNote(event.target.value)} placeholder="Add a note for the people in this meeting."/></label>
       <div className="meeting-checkin__save"><span className="field__hint">{note.length}/1,000</span><button className="btn btn--primary" onClick={()=>void save()} disabled={busy||(!hasContent&&!currentSaved)||unchanged}>{busy?'Saving…':currentSaved?'Save changes':'Save check-in'}</button></div>
     </div>
     <div className="meeting-checkin__history"><h3>History through {fmtDate(occ.date)}</h3>{effectiveRows.length?effectiveRows.map(row=><article className="meeting-checkin__person" key={row.ownerId+row.occurrenceDate}><div className="meeting-checkin__history-head"><strong><PersonName name={row.ownerName} id={row.ownerId}/></strong><span className="muted">{fmtDate(row.occurrenceDate)}</span></div><div className="meeting-checkin__badges">{(['head','heart','hands'] as const).map(key=><span className={`meeting-checkin__badge meeting-checkin__badge--${ratingTone(row[key])}`} key={key}>{key==='head'?'Head':key==='heart'?'Heart':'Hands'}: {row[key]??'—'}</span>)}</div>{row.note&&<p>{row.note}</p>}</article>):<p className="muted">No check-ins saved yet.</p>}</div>

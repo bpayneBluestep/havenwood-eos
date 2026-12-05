@@ -13,6 +13,7 @@ import PeopleImport from './PeopleImport'
 import {getPeopleImportPreview,applyPeopleImportPreview} from '../api'
 import BrandingSettings from './BrandingSettings'
 import MeetingTypesAdmin from '../meetings/MeetingTypesAdmin'
+import {VoiceDictationInput} from '../components/VoiceDictation'
 
 /*
  * The admin side of Traction (ticket #269). Only the three hard-coded EOS
@@ -266,7 +267,7 @@ function TeamEditor({ team, onChanged, onError }: { team: AdminTeam; onChanged: 
           />
         )}
       </div>
-      <div className="card__body"><p className="muted">Team admins can add current staff to this team. Only system admins can assign team admins or remove members.</p></div>
+      <div className="card__body"><p className="muted">Team admins can add and remove people from teams they manage. Only system admins can assign team admins or manage teams.</p></div>
       <div className="card__body--flush">
         {!members ? <Loading what="Loading members" /> : members.length === 0 ? (
           <Empty title="Nobody is on this team yet">
@@ -284,16 +285,14 @@ function TeamEditor({ team, onChanged, onError }: { team: AdminTeam; onChanged: 
                   </div>
                   <div className="rowitem__meta">{m.email && <span>{m.email}</span>}</div>
                 </div>
-                {!team.archivedAt && systemAdmin && (
+                {!team.archivedAt && (systemAdmin || me.isTeamAdmin) && (
                   <div className="rowitem__end">
-                    <label><input type="checkbox" aria-label={`Team admin: ${firstLast(m)}`} checked={!!team.adminIds?.includes(m.id)} disabled={busy||m.former} onChange={async event=>{const enabled=event.target.checked;setBusy(true);try{const result=await adminSetTeamAdmin(team.id,m.id,enabled,team.rev);onChanged(result.team)}catch(error:any){if(error.current)onChanged(error.current);onError(error.message)}finally{setBusy(false)}}}/> Team admin</label>
-                    <button
+                    {systemAdmin && <label><input type="checkbox" aria-label={`Team admin: ${firstLast(m)}`} checked={!!team.adminIds?.includes(m.id)} disabled={busy||m.former} onChange={async event=>{const enabled=event.target.checked;setBusy(true);try{const result=await adminSetTeamAdmin(team.id,m.id,enabled,team.rev);onChanged(result.team)}catch(error:any){if(error.current)onChanged(error.current);onError(error.message)}finally{setBusy(false)}}}/> Team admin</label>}
+                    {(systemAdmin || me.id !== m.id) && <button
                       className="btn btn--sm btn--ghost btn--danger"
                       disabled={busy}
                       onClick={() => { if (confirm(`Remove ${firstLast(m)} from ${team.name}?`)) setMember(m.id, false) }}
-                    >
-                      Remove
-                    </button>
+                    >Remove</button>}
                   </div>
                 )}
               </div>
@@ -339,7 +338,7 @@ function NewTeamModal({ companies, onClose, onCreated }: {
       <ErrorBanner error={err} onDismiss={() => setErr(null)} />
       <div className="field">
         <label htmlFor="nt-name">Team name</label>
-        <input id="nt-name" className="input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Clinical Directors" autoFocus />
+        <VoiceDictationInput id="nt-name" className="input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Clinical Directors" autoFocus />
       </div>
       <div className="field">
         <label htmlFor="nt-home">Belongs to</label>
@@ -397,7 +396,7 @@ function PeopleTab({ ov, onChanged, onError }: { ov: Overview; onChanged: (t?: A
         </span>
       </div>
       <div className="card__body">
-        <input
+        <VoiceDictationInput
           className="input"
           value={q}
           onChange={e => setQ(e.target.value)}
@@ -468,7 +467,7 @@ function PersonSearch({ excludeIds, actionLabel, disabled, onPick, teamId }: {
 
   return (
     <div>
-      <input
+      <VoiceDictationInput
         className="input"
         value={q}
         onChange={e => setQ(e.target.value)}

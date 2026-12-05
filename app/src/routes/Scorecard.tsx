@@ -13,6 +13,7 @@ import { DropToIssueModal } from '../components/DropToIssue'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 import {reconcileRowsSnapshot} from '../lib/reconcileRows'
+import {VoiceDictationInput} from '../components/VoiceDictation'
 
 /*
  * The scorecard is a GRID, not cards: rows are measurables, columns are the last
@@ -395,7 +396,7 @@ function MeasurableModal({
       <ErrorBanner error={err} onDismiss={() => setErr(null)} />
       <div className="field">
         <label htmlFor="m-title">Measurable</label>
-        <input id="m-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)}
+        <VoiceDictationInput id="m-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)}
                placeholder="e.g. Census — end of week" />
       </div>
       <div className="row2">
@@ -406,11 +407,11 @@ function MeasurableModal({
         </div>
         <div className="field">
           <label htmlFor="m-group">Group <span className="faint">(optional)</span></label>
-          <input id="m-group" className="input" value={group} onChange={e => setGroup(e.target.value)}
+          <VoiceDictationInput id="m-group" className="input" value={group} onChange={e => setGroup(e.target.value)}
                  placeholder="Residential, Clinical, Ops…" />
         </div>
       </div>
-      {scorecardEditing && <><div className="field"><label htmlFor="m-source">Source material link <span className="faint">(optional)</span></label><input id="m-source" className="input" type="url" placeholder="https://…" value={sourceUrl} onChange={event => setSourceUrl(event.target.value)}/><div className="field__hint">Link to the report, document, or spreadsheet used for this number.</div></div>
+      {scorecardEditing && <><div className="field"><label htmlFor="m-source">Source material link <span className="faint">(optional)</span></label><VoiceDictationInput id="m-source" className="input" type="url" placeholder="https://…" value={sourceUrl} onChange={event => setSourceUrl(event.target.value)}/><div className="field__hint">Link to the report, document, or spreadsheet used for this number.</div></div>
       <fieldset className="field team-assignments"><legend>Display in teams</legend><div className="field__hint">Selected teams use the same measurable and score history. This does not give their members permission to edit the definition. The source team manages it.</div>{companies.map(option => <label key={option.id}><input type="checkbox" checked={teamIds.includes(option.id)} disabled={option.id === sourceTeamId || busy} onChange={event => setTeamIds(ids => event.target.checked ? [...ids,option.id] : ids.filter(id => id !== option.id))}/>{option.name}{option.id === sourceTeamId ? ' (source team)' : ''}</label>)}{teamIds.filter(id => !companies.some(option => option.id === id)).map(id => <label key={id}><input type="checkbox" checked disabled/>Existing team (not currently accessible)</label>)}</fieldset></>}
       <div className="row3">
         <div className="field">
@@ -471,6 +472,6 @@ export function SectionsModal({rows, companyId, cadence, onClose, onSaved, focus
   }
   return <Modal title="Manage scorecard sections" onClose={onClose} footer={<><button className="btn" disabled={busy} onClick={onClose}>Cancel</button><button className="btn btn--primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save sections'}</button></>}>
     <p className="muted">Move sections up or down and change their names. Changes apply to this team's scorecard and cadence.</p><ErrorBanner error={error}/>
-    <div className="section-editor">{sections.map((section,index) => <div className="section-editor__row" key={section.name}><label>Section name<input autoFocus={focusSection !== undefined && section.name === focusSection} className="input" aria-label={`Section name for ${section.name || 'Ungrouped'}`} value={section.newName} disabled={busy} placeholder="Ungrouped" onChange={event => setSections(current => current.map((value,i) => i === index ? {...value,newName:event.target.value} : value))}/></label><button className="btn btn--sm" aria-label={`Move ${section.newName || 'Ungrouped'} up`} disabled={busy || index === 0} onClick={() => move(index,-1)}>↑</button><button className="btn btn--sm" aria-label={`Move ${section.newName || 'Ungrouped'} down`} disabled={busy || index === sections.length - 1} onClick={() => move(index,1)}>↓</button></div>)}</div>
+    <div className="section-editor">{sections.map((section,index) => <div className="section-editor__row" key={section.name}><label>Section name<VoiceDictationInput autoFocus={focusSection !== undefined && section.name === focusSection} className="input" aria-label={`Section name for ${section.name || 'Ungrouped'}`} value={section.newName} disabled={busy} placeholder="Ungrouped" onChange={event => setSections(current => current.map((value,i) => i === index ? {...value,newName:event.target.value} : value))}/></label><button className="btn btn--sm" aria-label={`Move ${section.newName || 'Ungrouped'} up`} disabled={busy || index === 0} onClick={() => move(index,-1)}>↑</button><button className="btn btn--sm" aria-label={`Move ${section.newName || 'Ungrouped'} down`} disabled={busy || index === sections.length - 1} onClick={() => move(index,1)}>↓</button></div>)}</div>
   </Modal>
 }

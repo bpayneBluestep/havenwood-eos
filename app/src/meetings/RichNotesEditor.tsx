@@ -1,5 +1,6 @@
 import {useEffect,useRef} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
+import {VoiceDictationButton} from '../components/VoiceDictation'
 import {NotesPreview} from './NotesText'
 import {richNotesPrefix,notesTags} from './notesDocument'
 import type {NotesNode} from './notesDocument'
@@ -30,5 +31,5 @@ export default function RichNotesEditor({label,text,onChange}:{label:string;text
  <button type="button" className="btn btn--sm" aria-label="Italic" onMouseDown={event=>event.preventDefault()} onClick={()=>format('italic')}><em>I</em></button>
  <button type="button" className="btn btn--sm" onMouseDown={event=>event.preventDefault()} onClick={()=>format('insertUnorderedList')}>• List</button>
  <button type="button" className="btn btn--sm" onMouseDown={event=>event.preventDefault()} onClick={()=>format('insertOrderedList')}>1. List</button>
- </div><div ref={editor} className="input meeting-notes__editor" role="textbox" aria-label={`${label} notes text`} aria-multiline="true" contentEditable suppressContentEditableWarning onInput={changed} onPaste={event=>{event.preventDefault();const text=event.clipboardData.getData('text/plain');document.execCommand('insertText',false,text);changed()}}/></>
+ </div><span className="voice-entry voice-entry--textarea"><div ref={editor} className="input meeting-notes__editor voice-entry__control" role="textbox" aria-label={`${label} notes text`} aria-multiline="true" contentEditable suppressContentEditableWarning onInput={changed} onPaste={event=>{event.preventDefault();const text=event.clipboardData.getData('text/plain');document.execCommand('insertText',false,text);changed()}}/><VoiceDictationButton targetRef={editor} label={`${label} notes`}/></span></>
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { saveSettings } from '../api'
 import type { AdminTeam } from '../api'
 import { ErrorBanner } from '../lib/ui'
+import {VoiceDictationInput} from '../components/VoiceDictation'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -76,7 +77,7 @@ export default function SettingsForm({ team, onSaved }: { team: AdminTeam; onSav
 
         <div className="field">
           <label htmlFor="s-name">Display name</label>
-          <input id="s-name" className="input" value={displayName} onChange={e => setDisplayName(e.target.value)} />
+          <VoiceDictationInput id="s-name" className="input" value={displayName} onChange={e => setDisplayName(e.target.value)} />
         </div>
 
         <div className="row2">

@@ -3,6 +3,7 @@ import {getMyNotificationPreferences,saveMyNotificationPreferences} from '../api
 import type {DueReminder,NotificationChannels,NotificationPreferences} from '../api'
 import {useApp} from '../state'
 import {normalizeUsPhone} from '../../../platform/notifications'
+import {VoiceDictationInput} from '../components/VoiceDictation'
 
 type Draft={phone:string;assignment:NotificationChannels;reminders:DueReminder[]}
 const defaults=():Draft=>({phone:'',assignment:{email:true,text:false},reminders:[{id:'three-days',when:'before',days:3,email:true,text:false}]})
@@ -29,7 +30,7 @@ function NotificationSettings({embedded}:{embedded:boolean}) {
  const changed=JSON.stringify(draft)!==JSON.stringify(saved)
  return <section className={embedded?'notification-settings':'page notification-settings'} aria-label="My Notifications">
   <div className="page__head"><div><h1>My Notifications</h1><p className="page__sub">Choose which Action Item alerts you receive.</p></div><span className="pill pill--muted">Email active</span></div>
-  <div className="card card__body notification-notice"><strong>Email alerts are active.</strong><p>Your settings save to your TenK account. Due date reminders run each day at 8:00 a.m. Mountain time. Text messages use the phone number you enter below. Only turn on text alerts if you agree to receive TenK notifications by SMS. Message and data rates may apply.</p><label className="notification-phone">Your US phone number<input className="input" type="tel" autoComplete="tel" value={draft.phone} disabled={loading||saving} placeholder="(555) 555-0100" aria-label="Your US phone number" onChange={event=>update({...draft,phone:event.target.value})}/></label>{draft.phone&&!canText&&<p className="notification-phone__error" role="alert">Enter a valid US phone number with 10 digits.</p>}</div>
+  <div className="card card__body notification-notice"><strong>Email alerts are active.</strong><p>Your settings save to your TenK account. Due date reminders run each day at 8:00 a.m. Mountain time. Text messages use the phone number you enter below. Only turn on text alerts if you agree to receive TenK notifications by SMS. Message and data rates may apply.</p><label className="notification-phone">Your US phone number<VoiceDictationInput className="input" type="tel" autoComplete="tel" value={draft.phone} disabled={loading||saving} placeholder="(555) 555-0100" aria-label="Your US phone number" onChange={event=>update({...draft,phone:event.target.value})}/></label>{draft.phone&&!canText&&<p className="notification-phone__error" role="alert">Enter a valid US phone number with 10 digits.</p>}</div>
   <div className="card card__body"><h2>When an Action Item is assigned to me</h2><p className="muted">Default: email with the Action Item details.</p>{channels(draft.assignment,assignment=>update({...draft,assignment}),'Assignment')}</div>
   <div className="card card__body"><h2>Due date reminders</h2><p className="muted">Choose reminder times before, on, or after the due date.</p>
    {draft.reminders.map((rule,index)=><div className="notification-rule" key={rule.id} role="group" aria-label={`Reminder ${index+1}`}>

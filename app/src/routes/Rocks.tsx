@@ -19,6 +19,7 @@ import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 import {reconcileRows} from '../lib/reconcileRows'
 import AssignedTeamsField from '../components/AssignedTeamsField'
+import {VoiceDictationInput, VoiceDictationTextarea} from '../components/VoiceDictation'
 
 /*
  * Rocks as rows with a status pill, milestones expanding inline underneath —
@@ -445,7 +446,7 @@ function MilestoneAdd({
 
   return (
     <div style={{ marginTop: 9, display: 'flex', gap: 7, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-      <input
+      <VoiceDictationInput
         className="input" style={{ flex: '2 1 200px' }} autoFocus placeholder="Milestone"
         value={title} onChange={e => setTitle(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') onCancel() }}
@@ -514,12 +515,12 @@ export function RockModal({
       <ErrorBanner error={err} onDismiss={() => setErr(null)} />
       <div className="field">
         <label htmlFor="r-title">Rock</label>
-        <input id="r-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)}
+        <VoiceDictationInput id="r-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)}
                placeholder="e.g. Hire and onboard 2 RCs for the swing shift" />
       </div>
       <div className="field">
         <label htmlFor="r-desc">Description <span className="faint">(optional)</span></label>
-        <textarea id="r-desc" className="textarea" value={description} onChange={e => setDescription(e.target.value)} />
+        <VoiceDictationTextarea id="r-desc" className="textarea" value={description} onChange={e => setDescription(e.target.value)} />
       </div>
       <div className="row2">
         <div className="field">
@@ -570,7 +571,7 @@ function NoteModal({ rock, onClose, onSaved }: { rock: Rock; onClose: () => void
       <ErrorBanner error={err} onDismiss={() => setErr(null)} />
       <div className="field">
         <label htmlFor="n-body">{rock.title}</label>
-        <textarea id="n-body" className="textarea" autoFocus value={body} onChange={e => setBody(e.target.value)}
+        <VoiceDictationTextarea id="n-body" className="textarea" autoFocus value={body} onChange={e => setBody(e.target.value)}
                   placeholder="What changed?" />
       </div>
     </Modal>
@@ -615,7 +616,7 @@ function CarryModal({
       <ErrorBanner error={err} onDismiss={() => setErr(null)} />
       <div className="field">
         <label htmlFor="cf-q">Carry into</label>
-        <input id="cf-q" className="input" value={toQuarter} onChange={e => setToQuarter(e.target.value.toUpperCase())} placeholder="2026-Q4" />
+        <VoiceDictationInput id="cf-q" className="input" value={toQuarter} onChange={e => setToQuarter(e.target.value.toUpperCase())} placeholder="2026-Q4" />
         <div className="field__hint">
           Each rock is recreated there with its unfinished milestones and a link back to this
           quarter's, so a rock that drags on stays visible instead of quietly resetting.

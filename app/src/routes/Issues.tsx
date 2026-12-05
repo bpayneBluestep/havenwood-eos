@@ -19,6 +19,7 @@ import {recurrenceLabel} from '../../../platform/itemRecurrence'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 import {reconcileRows} from '../lib/reconcileRows'
+import {VoiceDictationInput, VoiceDictationTextarea} from '../components/VoiceDictation'
 
 /*
  * A ranked list you can drag. Short-term is what the weekly L10 works through;
@@ -351,10 +352,10 @@ export function IssueInlineEditor({issue, companyId, team, meetingScope, onCance
   return <form className="inline-issue-editor" aria-label="Edit issue inline" onSubmit={event => {event.preventDefault(); void save()}} onKeyDown={event => {if (event.key === 'Escape' && !busy) {event.stopPropagation(); onCancel()}}}>
     <ErrorBanner error={error}/>
     <fieldset className="edit-fields" disabled={busy}>
-    <label>Issue title<input className="input" autoFocus value={title} disabled={busy} onChange={event => setTitle(event.target.value)}/></label>
+    <label>Issue title<VoiceDictationInput className="input" autoFocus value={title} disabled={busy} onChange={event => setTitle(event.target.value)}/></label>
     <label><input type="checkbox" checked={permanent} onChange={event=>setPermanent(event.target.checked)}/> Permanent issue</label>
-    <label>Issue notes<textarea className="textarea" value={description} disabled={busy} onChange={event => setDescription(event.target.value)}/></label>
-    <label>Link URL (optional)<input className="input" type="url" placeholder="https://" value={sourceUrl} onChange={event=>setSourceUrl(event.target.value)}/></label>
+    <label>Issue notes<VoiceDictationTextarea className="textarea" value={description} disabled={busy} onChange={event => setDescription(event.target.value)}/></label>
+    <label>Link URL (optional)<VoiceDictationInput className="input" type="url" placeholder="https://" value={sourceUrl} onChange={event=>setSourceUrl(event.target.value)}/></label>
     <div className="inline-editor-fields"><label>Importance<select className="select" value={priority} disabled={busy} onChange={event => setPriority(Number(event.target.value))}>{[1,2,3,4,5].map(value => <option key={value} value={value}>{priorityLabels[value]}</option>)}</select></label><label>Owner<OwnerPicker team={team} value={ownerId} valueName={issue.ownerName || ''} onChange={id => {if (!busy) setOwnerId(id)}}/></label></div>
     <CadenceBuilder enabled={recurring} value={recurrence} onEnabledChange={setRecurring} onChange={setRecurrence}/>
     </fieldset>{canAssignTeams && <IssueTeamPicker teams={companies} selected={teamIds} onChange={setTeamIds} disabled={busy} allowEmpty={!!meetingScope} description={meetingScope?'Leave all teams unchecked to keep this issue private to the meeting. Selected teams see the same issue as a read-only row.':'Selected teams see the same issue. This does not give their members permission to edit it.'}/>}
@@ -427,13 +428,13 @@ export function IssueModal({
       <label className="field"><span><input type="checkbox" checked={permanent} onChange={event=>setPermanent(event.target.checked)}/> Permanent issue</span></label>
       <div className="field">
         <label htmlFor="i-title">Issue</label>
-        <input id="i-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)} />
+        <VoiceDictationInput id="i-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)} />
       </div>
       <div className="field">
         <label htmlFor="i-desc">Context <span className="faint">(optional)</span></label>
-        <textarea id="i-desc" className="textarea" value={description} onChange={e => setDescription(e.target.value)} />
+        <VoiceDictationTextarea id="i-desc" className="textarea" value={description} onChange={e => setDescription(e.target.value)} />
       </div>
-      <label className="field">Link URL (optional)<input className="input" type="url" placeholder="https://" value={sourceUrl} onChange={event=>setSourceUrl(event.target.value)}/></label>
+      <label className="field">Link URL (optional)<VoiceDictationInput className="input" type="url" placeholder="https://" value={sourceUrl} onChange={event=>setSourceUrl(event.target.value)}/></label>
       <div className="row3 issue-form-options">
         <div className="field">
           <label htmlFor="i-term">List</label>
@@ -505,7 +506,7 @@ function SolveModal({ issue, onClose, onSolved }: { issue: Issue; onClose: () =>
       <ErrorBanner error={err} onDismiss={() => setErr(null)} />
       <div className="field">
         <label htmlFor="s-sol">{issue.title}</label>
-        <textarea
+        <VoiceDictationTextarea
           id="s-sol" className="textarea" autoFocus value={solution}
           onChange={e => setSolution(e.target.value)}
           placeholder="What was the root cause, and what did you decide?"

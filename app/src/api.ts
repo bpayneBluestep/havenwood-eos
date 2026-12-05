@@ -114,6 +114,29 @@ export async function post(action: string, payload: Record<string, unknown> = {}
   return handle(res)
 }
 
+/** Send a short, normalized audio clip to BlueStep. Audio stays in the browser until this call. */
+export async function transcribeVoiceDictation(pcm16: ArrayBuffer): Promise<string> {
+  let res: Response
+  try {
+    res = await fetch(`${MAESTRO_URL}?action=voiceDictate`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'audio/pcm;rate=24000;channels=1',
+      },
+      credentials: 'include',
+      cache: 'no-store',
+      body: pcm16,
+    })
+  } catch {
+    throw new ApiError('Could not reach TenK. Check your connection.', { code: 'NETWORK' })
+  }
+  const data = await handle(res)
+  const text = typeof data?.text === 'string' ? data.text.trim() : ''
+  if (!text) throw new ApiError('No speech was recognized. Record a new clip or type your text.', { code: 'DICTATION_EMPTY', status: res.status })
+  return text
+}
+
 // ---------------------------------------------------------------- shared types
 
 export interface Person { id: string; name: string; displayName: string; email: string; unitId?: string }
