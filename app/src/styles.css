@@ -856,6 +856,22 @@ input, select, textarea { font: inherit; color: inherit; }
 .meeting-checkin__badge { border:1px solid var(--border); border-radius:4px; padding:2px 7px; font-size:11px; font-weight:650; }
 .meeting-checkin__badge--empty,.meeting-checkin__rating--empty { background:var(--panel-2); color:var(--muted); }
 .meeting-checkin__person p { margin:6px 0 0; white-space:pre-wrap; }
+.meeting-people { overflow:hidden; }
+.meeting-people__prompt { margin:0; padding:12px 14px; border-bottom:1px solid var(--border); }
+.meeting-people__rows { display:flex; flex-direction:column; }
+.meeting-people__row { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:12px 14px; border-bottom:1px solid var(--border); }
+.meeting-people__row:last-child { border-bottom:0; }
+.meeting-people__main { min-width:0; flex:1; }
+.meeting-people__title { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.meeting-people__main p { margin:6px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.meeting-people__status { border:1px solid transparent; border-radius:999px; padding:2px 9px; font-size:11px; font-weight:700; }
+.meeting-people__status--red,.meeting-people__select--red { background:var(--red-bg); color:var(--red); border-color:color-mix(in srgb,var(--red) 28%,transparent); }
+.meeting-people__status--yellow,.meeting-people__select--yellow { background:var(--amber-bg); color:var(--amber); border-color:color-mix(in srgb,var(--amber) 28%,transparent); }
+.meeting-people__status--green,.meeting-people__select--green { background:var(--green-bg); color:var(--green); border-color:color-mix(in srgb,var(--green) 28%,transparent); }
+.meeting-people__form { display:grid; gap:12px; min-width:min(100%,520px); }
+.meeting-people__form .field { margin:0; }
+.meeting-people__form-actions { display:flex; justify-content:flex-end; gap:8px; }
+@media(max-width:520px) { .meeting-people__row { flex-direction:column; } }
 .issue-form-options > .field > label { display:flex; align-items:flex-end; min-height:34px; }
 .issue-form-options > .field { margin-top:0; }
 

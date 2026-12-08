@@ -2,22 +2,25 @@ import {TodoModal, TodoRow} from './Todos'
 import Issues from './Issues'
 import Rocks from './Rocks'
 import {HeadlineForm} from './Headlines'
-import L10 from './L10'
+import Scorecard from './Scorecard'
 import type {Todo,Headline} from '../api'
 import LiveMeetings from '../meetings/LiveMeetings'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useLocation } from 'react-router-dom'
 import {
   archiveMeeting, getMeeting, getMeetingOccurrence, markHeadlineRead,
-  saveMeetingCheckIn, setOccurrenceAttendees, toggleTodoCompletion,
+  archiveMeetingPersonReview, getMeetingCheckIns, getMeetingPeopleReviews,
+  saveMeetingCheckIn, saveMeetingPersonReview, setOccurrenceAttendees, toggleTodoCompletion,
 } from '../api'
-import type { Meeting as MeetingT, MeetingCheckIn, MeetingOccurrence, Occurrence, Person } from '../api'
+import type { Meeting as MeetingT, MeetingCheckIn, MeetingOccurrence, MeetingPersonReview, MeetingPersonStatus, Occurrence, Person } from '../api'
 import { Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, fmtDate, firstLast, todayIso } from '../lib/ui'
 import { MeetingForm, freqLabel } from './Meetings'
 import {useApp} from '../state'
 import {compareDates,compareNames,isOverdue} from '../lib/listModel'
 import {useToday} from '../lib/useToday'
-import {VoiceDictationTextarea} from '../components/VoiceDictation'
+import {VoiceDictationInput,VoiceDictationTextarea} from '../components/VoiceDictation'
+import {useVisiblePolling} from '../lib/useVisiblePolling'
+import {reconcileRows} from '../lib/reconcileRows'
 
 /*
  * One private meeting. Pick a date; see who is invited to THAT date and the
@@ -81,15 +84,15 @@ export default function Meeting() {
     }catch(error:any){setErr(error.message||'Could not load earlier dates.')}
     finally{setLoadingEarlier(false)}
   }
-  const renderPrivateSection = ({kind,label,number}:{kind:string;label:string;number:number}) => {
+  const renderPrivateSection = ({kind,label}:{kind:string;label:string}) => {
     if(!occ)return null
     const sectionKind=kind.toLowerCase(),sectionLabel=label.trim().toLowerCase()
-    if(sectionKind==='segue'||sectionLabel.includes('head / heart / hands')||sectionLabel.includes('check-in'))return <HeadHeartHandsCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
+    if(sectionKind==='segue'||sectionLabel.includes('head / heart / hands')||sectionLabel.includes('check-in'))return <HeadHeartHandsCard key={id+date} occ={occ} onError={setErr}/>
     if(sectionKind==='headlines'||sectionLabel.includes('headline'))return <HeadlinesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
     if(sectionKind==='todos'||sectionLabel.includes('action item')||sectionLabel==='to-dos')return <TodosCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
     if(sectionKind==='ids'||sectionKind==='issues'||sectionLabel==='issues')return <Issues key={id+date} embedded companyId={meeting?.companyId} headingLabel={label} initialRows={occ.issues} meetingScope={{meetingId:occ.meeting.id,occurrenceDate:occ.date}} meetingTeam={occ.attendees} onChange={loadOcc}/>
     if(sectionKind==='rocks'||sectionLabel.includes('rock'))return <Rocks key={id+date} embedded companyId={meeting?.companyId} headingLabel={label}/>
-    if(sectionKind==='scorecard'||sectionLabel.includes('scorecard')||sectionLabel.includes('grit'))return <L10 key={id+date} companyId={meeting?.companyId} embedded section="scorecard" sectionLabel={label} sectionNumber={number}/>
+    if(sectionKind==='scorecard'||sectionLabel.includes('scorecard')||sectionLabel.includes('grit'))return <Scorecard key={id+date} companyId={meeting?.companyId} embedded meetingId={occ.meeting.id} meetingDate={occ.date}/>
     return null
   }
 
@@ -247,38 +250,55 @@ const emptyCheckIns:MeetingCheckIn[]=[]
 const ratingOptions=[{value:1,label:'1 — Very low'},{value:2,label:'2 — Low'},{value:3,label:'3 — Okay'},{value:4,label:'4 — Good'},{value:5,label:'5 — Great'}]
 function ratingTone(value:number|null):string{return value===null?'empty':value<=2?'low':value===3?'middle':'high'}
 
-function HeadHeartHandsCard({occ,onChange,onError}:{occ:MeetingOccurrence;onChange:()=>void;onError:(message:string)=>void}){
+function HeadHeartHandsCard({occ,onError}:{occ:MeetingOccurrence;onError:(message:string)=>void}){
   const {me}=useApp()
-  const rows=occ.checkIns||emptyCheckIns
+  const [rows,setRows]=useState(occ.checkIns||emptyCheckIns)
   const [entryDate,setEntryDate]=useState(occ.date)
   const saved=rows.find(row=>row.ownerId===me.id&&row.occurrenceDate===entryDate)
   const [ratings,setRatings]=useState<CheckInRatings>(emptyRatings)
   const [note,setNote]=useState('')
-  const [localSaved,setLocalSaved]=useState<MeetingCheckIn|null>(null)
+  const [draftDirty,setDraftDirty]=useState(false)
   const [busy,setBusy]=useState(false)
-  const currentSaved=saved||localSaved
-  useEffect(()=>{setRatings(saved?{head:saved.head,heart:saved.heart,hands:saved.hands}:emptyRatings);setNote(saved?.note||'');setLocalSaved(null)},[entryDate,me.id,rows])
+  const readVersion=useRef(0)
+  const writeVersion=useRef(0)
+  const readCheckIns=useCallback(async()=>{
+    const mutation=writeVersion.current
+    const request=++readVersion.current
+    const incoming=await getMeetingCheckIns(occ.meeting.id,occ.date)
+    if(request===readVersion.current&&mutation===writeVersion.current)setRows(previous=>reconcileRows(previous,incoming))
+  },[occ.meeting.id,occ.date])
+  useVisiblePolling(readCheckIns,3000)
+  useEffect(()=>{
+    if(draftDirty)return
+    setRatings(saved?{head:saved.head,heart:saved.heart,hands:saved.hands}:emptyRatings)
+    setNote(saved?.note||'')
+  },[entryDate,me.id,saved?.rev,draftDirty])
+  const currentSaved=saved
   const unchanged=!!currentSaved&&ratings.head===currentSaved.head&&ratings.heart===currentSaved.heart&&ratings.hands===currentSaved.hands&&note===currentSaved.note
   const hasContent=ratings.head!==null||ratings.heart!==null||ratings.hands!==null||!!note.trim()
   const save=async()=>{
     setBusy(true)
+    writeVersion.current++
     try{
       const result=await saveMeetingCheckIn({...where(occ),occurrenceDate:entryDate,meetingDate:occ.date,...ratings,note,rev:currentSaved?.rev})
-      setLocalSaved(result)
-      onChange()
+      setRows(previous=>{
+        const next=previous.filter(row=>row.id!==result.id).concat(result)
+        next.sort((a,b)=>b.occurrenceDate.localeCompare(a.occurrenceDate)||occ.attendees.findIndex(person=>person.id===a.ownerId)-occ.attendees.findIndex(person=>person.id===b.ownerId))
+        return reconcileRows(previous,next)
+      })
+      setDraftDirty(false)
     }catch(error:any){onError(error.message||'Could not save this check-in.')}
     finally{setBusy(false)}
   }
-  const effectiveRows=localSaved?[...rows.filter(row=>row.ownerId!==me.id||row.occurrenceDate!==entryDate),localSaved]:rows
   return <section className="meeting-checkin" aria-label="Head, Heart, and Hands check-in">
     <div className="meeting-checkin__intro"><h3>Your check-in</h3><p className="muted">Rate each area from 1 to 5 and add a note about how you are doing. You can enter ratings for an earlier date.</p></div>
     <div className="meeting-checkin__form">
-      <label className="meeting-checkin__date"><span>Check-in date</span><input className="input" type="date" max={occ.date} value={entryDate} disabled={busy} onChange={event=>setEntryDate(event.target.value||occ.date)}/></label>
-      {(['head','heart','hands'] as const).map(key=><label className="meeting-checkin__field" key={key}><span>{key==='head'?'Head':key==='heart'?'Heart':'Hands'}</span><select className={`select meeting-checkin__rating meeting-checkin__rating--${ratingTone(ratings[key])}`} aria-label={`${key==='head'?'Head':key==='heart'?'Heart':'Hands'} rating`} value={ratings[key]??''} disabled={busy} onChange={event=>setRatings(current=>({...current,[key]:event.target.value?Number(event.target.value):null}))}><option value="">Not rated</option>{ratingOptions.map(option=><option className={`meeting-checkin__option meeting-checkin__option--${ratingTone(option.value)}`} key={option.value} value={option.value}>{option.label}</option>)}</select></label>)}
-      <label className="meeting-checkin__note"><span>How are you doing?</span><VoiceDictationTextarea className="textarea" maxLength={1000} value={note} disabled={busy} onChange={event=>setNote(event.target.value)} placeholder="Add a note for the people in this meeting."/></label>
+      <label className="meeting-checkin__date"><span>Check-in date</span><input className="input" type="date" max={occ.date} value={entryDate} disabled={busy} onChange={event=>{setDraftDirty(false);setEntryDate(event.target.value||occ.date)}}/></label>
+      {(['head','heart','hands'] as const).map(key=><label className="meeting-checkin__field" key={key}><span>{key==='head'?'Head':key==='heart'?'Heart':'Hands'}</span><select className={`select meeting-checkin__rating meeting-checkin__rating--${ratingTone(ratings[key])}`} aria-label={`${key==='head'?'Head':key==='heart'?'Heart':'Hands'} rating`} value={ratings[key]??''} disabled={busy} onChange={event=>{setDraftDirty(true);setRatings(current=>({...current,[key]:event.target.value?Number(event.target.value):null}))}}><option value="">Not rated</option>{ratingOptions.map(option=><option className={`meeting-checkin__option meeting-checkin__option--${ratingTone(option.value)}`} key={option.value} value={option.value}>{option.label}</option>)}</select></label>)}
+      <label className="meeting-checkin__note"><span>How are you doing?</span><VoiceDictationTextarea className="textarea" maxLength={1000} value={note} disabled={busy} onChange={event=>{setDraftDirty(true);setNote(event.target.value)}} placeholder="Add a note for the people in this meeting."/></label>
       <div className="meeting-checkin__save"><span className="field__hint">{note.length}/1,000</span><button className="btn btn--primary" onClick={()=>void save()} disabled={busy||(!hasContent&&!currentSaved)||unchanged}>{busy?'Saving…':currentSaved?'Save changes':'Save check-in'}</button></div>
     </div>
-    <div className="meeting-checkin__history"><h3>History through {fmtDate(occ.date)}</h3>{effectiveRows.length?effectiveRows.map(row=><article className="meeting-checkin__person" key={row.ownerId+row.occurrenceDate}><div className="meeting-checkin__history-head"><strong><PersonName name={row.ownerName} id={row.ownerId}/></strong><span className="muted">{fmtDate(row.occurrenceDate)}</span></div><div className="meeting-checkin__badges">{(['head','heart','hands'] as const).map(key=><span className={`meeting-checkin__badge meeting-checkin__badge--${ratingTone(row[key])}`} key={key}>{key==='head'?'Head':key==='heart'?'Heart':'Hands'}: {row[key]??'—'}</span>)}</div>{row.note&&<p>{row.note}</p>}</article>):<p className="muted">No check-ins saved yet.</p>}</div>
+    <div className="meeting-checkin__history"><h3>History through {fmtDate(occ.date)}</h3>{rows.length?rows.map(row=><article className="meeting-checkin__person" key={row.ownerId+row.occurrenceDate}><div className="meeting-checkin__history-head"><strong><PersonName name={row.ownerName} id={row.ownerId}/></strong><span className="muted">{fmtDate(row.occurrenceDate)}</span></div><div className="meeting-checkin__badges">{(['head','heart','hands'] as const).map(key=><span className={`meeting-checkin__badge meeting-checkin__badge--${ratingTone(row[key])}`} key={key}>{key==='head'?'Head':key==='heart'?'Heart':'Hands'}: {row[key]??'—'}</span>)}</div>{row.note&&<p>{row.note}</p>}</article>):<p className="muted">No check-ins saved yet.</p>}</div>
   </section>
 }
 
@@ -334,11 +354,11 @@ function HeadlinesCard({ occ, onChange, onError }: CardProps) {
   const permanentRows=ordered(occ.headlines.filter(isPermanent),permanentSort)
   const newRows=ordered(occ.headlines.filter(headline=>!isPermanent(headline)),sort)
   const linkLabel=(headline:Headline)=>!headline.sourceLabel?.trim()||headline.sourceLabel.trim().toLowerCase()==='open source'?'Open link':headline.sourceLabel.trim()
-  const row=(headline:Headline)=> <div className={'headline-row rowitem--clickable'+(headline.readDate?' rowitem--done':'')} key={headline.id}>
-    <input type="checkbox" aria-label={`${headline.readDate?'Mark unread':'Mark read'}: ${headline.body}`} checked={!!headline.readDate} onChange={event=>void mark(headline.id,!event.target.checked)}/>
+  const row=(headline:Headline)=> <div className={'rowitem headline-row rowitem--clickable'+(headline.readDate?' rowitem--done':'')} key={headline.id}>
+      <input type="checkbox" aria-label={`${headline.readDate?'Mark unread':'Mark read'}: ${headline.body}`} disabled={!!headline.readOnly} checked={!!headline.readDate} onChange={event=>void mark(headline.id,!event.target.checked)}/>
     <div className="rowitem__owner"><Avatar name={headline.ownerName||headline.createdByName} id={headline.ownerId||headline.createdByName} sm/><PersonName name={headline.ownerName||headline.createdByName} id={headline.ownerId}/></div>
     <time className="headline-date muted" dateTime={headline.createdAt?.slice(0,10)}>{headline.createdAt?fmtDate(headline.createdAt.slice(0,10)):'—'}</time>
-    <div className="rowitem__main"><div className="rowitem__title"><button className="rowitem__title-link headline-preview" onClick={()=>setDetail(headline)}>{headline.body}</button></div></div>
+    <div className="rowitem__main"><div className="rowitem__title"><button type="button" className="rowitem__title-link headline-preview" onClick={()=>setDetail(headline)}>{headline.body}</button></div></div>
     <div className="rowitem__end">{headline.sourceUrl&&/^https?:\/\//i.test(headline.sourceUrl)&&<a className="btn btn--sm" href={headline.sourceUrl} target="_blank" rel="noopener noreferrer">{linkLabel(headline)}</a>}<button className="btn btn--sm" disabled={!!headline.readOnly} onClick={()=>setEditingItem(headline)}>Edit</button></div>
   </div>
   return (
@@ -349,9 +369,81 @@ function HeadlinesCard({ occ, onChange, onError }: CardProps) {
       </section>
       <div className="card__head headline-ribbon headline-new-ribbon"><h2>New headlines</h2><label className="sort-control">Sort new headlines<select className="select" value={sort} onChange={event=>setSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="owner">Owner A–Z</option><option value="owner-desc">Owner Z–A</option></select></label><button className="btn btn--sm" onClick={()=>setAddingPermanent(false)}>+ Headline</button></div>
       {newRows.length?<div className="card card__body--flush"><div className="rows">{newRows.map(row)}</div></div>:<div className="card"><Empty title="No headlines">News for the people in this meeting.</Empty></div>}
+      <PeopleCard occ={occ} onError={onError}/>
       {addingPermanent!==null&&<Modal title={addingPermanent?'Permanent headline':'New headline'} onClose={()=>setAddingPermanent(null)}><HeadlineForm companyId={occ.meeting.companyId} meetingScope={where(occ)} permanentDefault={addingPermanent} onCancel={()=>setAddingPermanent(null)} onDone={()=>{setAddingPermanent(null);onChange()}}/></Modal>}
       {editingItem&&<Modal title="Edit headline" onClose={()=>setEditingItem(null)}><HeadlineForm initial={editingItem} companyId={occ.meeting.companyId} onCancel={()=>setEditingItem(null)} onDone={()=>{setEditingItem(null);onChange()}}/></Modal>}
       {detail&&<Modal title="Headline details" onClose={()=>setDetail(null)}><p className="muted"><PersonName name={detail.createdByName}/>{detail.createdAt?` · ${fmtDate(detail.createdAt.slice(0,10))}`:''}</p><div className="detail-body">{detail.body}</div>{detail.details&&<section aria-label="Headline detail body"><h3>Details</h3><div className="detail-body" style={{whiteSpace:'pre-wrap'}}>{detail.details}</div></section>}{detail.sourceUrl&&/^https?:\/\//i.test(detail.sourceUrl)&&<a className="btn" href={detail.sourceUrl} target="_blank" rel="noopener noreferrer">{linkLabel(detail)}</a>}{!detail.readOnly&&<button className="btn" onClick={()=>{setEditingItem(detail);setDetail(null)}}>Edit headline</button>}</Modal>}
     </div>
   )
+}
+
+function orderPeopleReviews(rows:MeetingPersonReview[]):MeetingPersonReview[]{
+  return [...rows].sort((a,b)=>a.personName.localeCompare(b.personName)||a.ownerName.localeCompare(b.ownerName))
+}
+
+function PeopleCard({occ,onError}:{occ:MeetingOccurrence;onError:(message:string)=>void}){
+  const {me}=useApp()
+  const [rows,setRows]=useState(orderPeopleReviews(occ.peopleReviews||[]))
+  const [formOpen,setFormOpen]=useState(false)
+  const [editing,setEditing]=useState<MeetingPersonReview|null>(null)
+  const [busy,setBusy]=useState(false)
+  const readVersion=useRef(0)
+  const writeVersion=useRef(0)
+  const readReviews=useCallback(async()=>{
+    const mutation=writeVersion.current
+    const request=++readVersion.current
+    const incoming=await getMeetingPeopleReviews(occ.meeting.id,occ.date)
+    if(request===readVersion.current&&mutation===writeVersion.current)setRows(previous=>reconcileRows(previous,orderPeopleReviews(incoming)))
+  },[occ.meeting.id,occ.date])
+  useVisiblePolling(readReviews,3000)
+  const edit=(row:MeetingPersonReview)=>{setEditing(row);setFormOpen(true)}
+  const save=async(personName:string,status:MeetingPersonStatus,note:string)=>{
+    const duplicate=rows.some(row=>row.ownerId===me.id&&row.id!==editing?.id&&row.personName.trim().toLowerCase()===personName.trim().toLowerCase())
+    if(duplicate){onError('You already added this person for this meeting date. Edit that entry instead.');return}
+    setBusy(true);writeVersion.current++
+    try{
+      const result=await saveMeetingPersonReview({...where(occ),id:editing?.id,personName:personName.trim(),status,note,rev:editing?.rev})
+      setRows(previous=>reconcileRows(previous,orderPeopleReviews([...previous.filter(row=>row.id!==result.id),result])))
+      setFormOpen(false);setEditing(null)
+    }catch(error:any){
+      if(error.current?.id){const current=error.current as MeetingPersonReview;setRows(previous=>reconcileRows(previous,orderPeopleReviews([...previous.filter(row=>row.id!==current.id),current])));setEditing(current)}
+      onError(error.message||'Could not save this People entry.')
+    }finally{setBusy(false)}
+  }
+  const remove=async(row:MeetingPersonReview)=>{
+    setBusy(true);writeVersion.current++
+    try{
+      await archiveMeetingPersonReview({...where(occ),id:row.id,rev:row.rev})
+      setRows(previous=>previous.filter(item=>item.id!==row.id))
+    }catch(error:any){onError(error.message||'Could not remove this People entry.')}
+    finally{setBusy(false)}
+  }
+  return <section className="card permanent-headlines meeting-people" aria-label="People">
+    <div className="card__head headline-ribbon headline-new-ribbon"><h2>People</h2><button type="button" className="btn btn--sm" disabled={busy} onClick={()=>{setEditing(null);setFormOpen(true)}}>+ Person</button></div>
+    <p className="meeting-people__prompt muted">Enter your direct reports. Add a note about how each person is doing and mark the status red, yellow, or green.</p>
+    {rows.length?<div className="meeting-people__rows">{rows.map(row=><article className="meeting-people__row" key={row.id}>
+      <div className="meeting-people__main"><div className="meeting-people__title"><strong>{row.personName}</strong><span className={`meeting-people__status meeting-people__status--${row.status}`}>{row.status[0].toUpperCase()+row.status.slice(1)}</span></div>{row.note&&<p>{row.note}</p>}<div className="field__hint">Added by <PersonName name={row.ownerName} id={row.ownerId}/> · {fmtDate(row.occurrenceDate)}</div></div>
+      {row.ownerId===me.id&&<div className="rowitem__end"><button type="button" className="btn btn--sm" disabled={busy} onClick={()=>edit(row)}>Edit</button><button type="button" className="btn btn--sm" disabled={busy} onClick={()=>void remove(row)}>Remove</button></div>}
+    </article>)}</div>:<div className="card"><Empty title="No people added">Add a direct report, then record a note and status for this meeting date.</Empty></div>}
+    {formOpen&&<Modal title={editing?'Edit person':'Add a direct report'} onClose={()=>{if(!busy){setFormOpen(false);setEditing(null)}}}><PeopleReviewForm initial={editing} busy={busy} onCancel={()=>{setFormOpen(false);setEditing(null)}} onSave={(personName,status,note)=>void save(personName,status,note)}/></Modal>}
+  </section>
+}
+
+function PeopleReviewForm({initial,busy,onCancel,onSave}:{initial:MeetingPersonReview|null;busy:boolean;onCancel:()=>void;onSave:(personName:string,status:MeetingPersonStatus,note:string)=>void}){
+  const [personName,setPersonName]=useState(initial?.personName||'')
+  const [status,setStatus]=useState<MeetingPersonStatus|''>(initial?.status||'')
+  const [note,setNote]=useState(initial?.note||'')
+  const [error,setError]=useState('')
+  const submit=()=>{
+    if(!personName.trim()){setError('Enter a direct report name.');return}
+    if(!status){setError('Choose red, yellow, or green.');return}
+    setError('');onSave(personName,status,note)
+  }
+  return <div className="meeting-people__form">
+    <div className="field"><label htmlFor="meeting-person-name">Direct report</label><VoiceDictationInput id="meeting-person-name" className="input" maxLength={120} autoFocus value={personName} disabled={busy} placeholder="Enter a name" onChange={event=>setPersonName(event.target.value)}/></div>
+    <div className="field"><label htmlFor="meeting-person-status">Status</label><select id="meeting-person-status" className={`select meeting-people__select${status?` meeting-people__select--${status}`:''}`} value={status} disabled={busy} onChange={event=>setStatus(event.target.value as MeetingPersonStatus|'')}><option value="">Choose a status</option><option value="red">Red</option><option value="yellow">Yellow</option><option value="green">Green</option></select></div>
+    <div className="field"><label htmlFor="meeting-person-note">Performance note</label><VoiceDictationTextarea id="meeting-person-note" className="textarea" rows={4} maxLength={1000} value={note} disabled={busy} placeholder="How is this person performing?" onChange={event=>setNote(event.target.value)}/><div className="field__hint">{note.length}/1,000</div></div>
+    {error&&<p className="overdue" role="alert">{error}</p>}
+    <div className="meeting-people__form-actions"><button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="btn btn--primary" disabled={busy} onClick={submit}>{busy?'Saving…':initial?'Save changes':'Add person'}</button></div>
+  </div>
 }

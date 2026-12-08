@@ -242,6 +242,7 @@ export interface Cell {
 export interface Measurable {
   sourceUrl?: string
   assignedTeamIds?: string[]
+  assignedMeetingIds?: string[]
   sourceTeamId?: string
   sourceTeamName?: string
   readOnly?: boolean
@@ -454,6 +455,9 @@ export const getMy90 = (): Promise<My90> => get('my90')
 
 export const getScorecard = (companyId: string, cadence = 'weekly', periods = 13): Promise<Scorecard> =>
   get('scorecard', { companyId, cadence, periods })
+
+export const getMeetingScorecard = (meetingId:string, date:string, cadence='weekly', periods=13):Promise<Scorecard> =>
+  get('meetingScorecard', { meetingId, date, cadence, periods })
 
 export const saveMeasurable = (fields: Record<string, unknown>): Promise<Measurable> =>
   post('saveMeasurable', fields)
@@ -722,6 +726,22 @@ export interface MeetingCheckIn {
   rev: number
 }
 
+export type MeetingPersonStatus = 'red' | 'yellow' | 'green'
+
+export interface MeetingPersonReview {
+  id: string
+  meetingId: string
+  occurrenceDate: string
+  ownerId: string
+  ownerName: string
+  personName: string
+  status: MeetingPersonStatus
+  note: string
+  updatedAt: string
+  archivedAt?: string
+  rev: number
+}
+
 export interface MeetingOccurrence {
   meeting: Meeting
   date: string
@@ -731,6 +751,7 @@ export interface MeetingOccurrence {
   todos: Todo[]
   headlines: Headline[]
   checkIns?: MeetingCheckIn[]
+  peopleReviews?: MeetingPersonReview[]
 }
 
 export const getMeetings = (companyId: string, includeArchived = false): Promise<{ rows: Meeting[] }> =>
@@ -742,10 +763,25 @@ export const getMeeting = (id: string, from?: string, to?: string): Promise<{ me
 export const getMeetingOccurrence = (id: string, date: string): Promise<MeetingOccurrence> =>
   get('meetingOccurrence', { id, date })
 
+export const getMeetingCheckIns = (id: string, date: string): Promise<MeetingCheckIn[]> =>
+  get('meetingCheckIns', { id, date }).then(result => result.checkIns)
+
+export const getMeetingPeopleReviews = (id: string, date: string): Promise<MeetingPersonReview[]> =>
+  get('meetingPeopleReviews', { id, date }).then(result => result.peopleReviews)
+
 export const saveMeetingCheckIn = (fields: {
   companyId: string; meetingId: string; occurrenceDate: string; meetingDate?: string
   head: number | null; heart: number | null; hands: number | null; note: string; rev?: number
 }): Promise<MeetingCheckIn> => post('saveMeetingCheckIn', fields)
+
+export const saveMeetingPersonReview = (fields: {
+  companyId: string; meetingId: string; occurrenceDate: string; id?: string
+  personName: string; status: MeetingPersonStatus; note: string; rev?: number
+}): Promise<MeetingPersonReview> => post('saveMeetingPersonReview', fields)
+
+export const archiveMeetingPersonReview = (fields: {
+  companyId: string; meetingId: string; occurrenceDate: string; id: string; rev: number
+}): Promise<MeetingPersonReview> => post('archiveMeetingPersonReview', fields)
 
 export const saveMeeting = (fields: {
   id?: string; companyId?: string; meetingTypeId?:string; title: string; attendeeIds: string[]; recurrence: Recurrence; rev?: number

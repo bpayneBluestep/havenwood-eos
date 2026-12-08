@@ -2,8 +2,8 @@ import {weekSundayLabel} from '../lib/periodLabels'
 import {validateSourceUrl, assignedTeams, compareMeasurables, orderMeasurables, redPeriodLabel, greenPeriodLabel} from '../../../platform/scorecardModel'
 import {newestPeriods} from '../lib/listModel'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getScorecard, saveMeasurable, setScore, archiveMeasurable, saveScorecardSections } from '../api'
-import type { Measurable, Scorecard as SC, Cell } from '../api'
+import { getMeetingScorecard, getMeetings, getMeetingTypes, getScorecard, saveMeasurable, setScore, archiveMeasurable, saveScorecardSections } from '../api'
+import type { Measurable, Scorecard as SC, Cell, Meeting } from '../api'
 import { useApp } from '../state'
 import {
   Avatar, Empty, ErrorBanner, Loading, Modal, OwnerPicker, RowMenu,
@@ -24,7 +24,7 @@ import {VoiceDictationInput} from '../components/VoiceDictation'
  * The latest period is next to the measurable column. Cells follow the same
  * period sequence as the headings.
  */
-export default function Scorecard({embedded=false,ownedOnly=false,companyId,initialData}:{embedded?:boolean;ownedOnly?:boolean;companyId?:string;initialData?:SC}) {
+export default function Scorecard({embedded=false,ownedOnly=false,companyId,initialData,meetingId,meetingDate}:{embedded?:boolean;ownedOnly?:boolean;companyId?:string;initialData?:SC;meetingId?:string;meetingDate?:string}) {
   const { company:activeCompany, companies,team:currentTeam,teams,me,scorecardEditing } = useApp()
   const targetCompanyId=companyId||activeCompany.id
   const company=companies.find(item=>item.id===targetCompanyId)||activeCompany
@@ -44,10 +44,11 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
 
   const load = useCallback(() => {
     setErr(null)
-    getScorecard(targetCompanyId, cadence, 13)
+    const request=meetingId&&meetingDate?getMeetingScorecard(meetingId,meetingDate,cadence,13):getScorecard(targetCompanyId, cadence, 13)
+    request
       .then(result=>setSc(previous=>reconcileRowsSnapshot(previous,result)))
       .catch(e => setErr(e.message))
-  }, [targetCompanyId, cadence])
+  }, [targetCompanyId, cadence, meetingId, meetingDate])
 
   useEffect(() => { if(!embedded){setSc(null);load()}else if(preloadAtMount&&!initialData)load() }, [load,embedded,preloadAtMount,initialData])
   useVisiblePolling(load,10000,embedded&&sectionActive,!initialData)
@@ -101,9 +102,8 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
         <Loading what="Loading the scorecard" />
       ) : visibleRows.length === 0 ? (
         <div className="card">
-          <Empty title="No measurables yet">
-            Add the 5–15 numbers your leadership team already reviews each week. Each one needs an
-            owner and a goal — everything else is derived.
+          <Empty title={meetingId?'No scorecard items selected':'No measurables yet'}>
+            {meetingId?'Select this one-on-one in the Display in one-on-one meetings list on a measurable.':'Add the 5–15 numbers your leadership team already reviews each week. Each one needs an owner and a goal — everything else is derived.'}
           </Empty>
         </div>
       ) : (
@@ -161,6 +161,7 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
           defaultOwnerId={me.id}
           defaultOwnerName={me.name}
           cadence={cadence}
+          preselectedMeetingId={meetingId}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); load() }}
         />
@@ -326,7 +327,7 @@ function ScoreCell({
 }
 
 function MeasurableModal({
-  initial, companyId, team, cadence, defaultOwnerId, defaultOwnerName, onClose, onSaved,
+  initial, companyId, team, cadence, defaultOwnerId, defaultOwnerName, preselectedMeetingId, onClose, onSaved,
 }: {
   initial: Measurable | null
   companyId: string
@@ -334,6 +335,7 @@ function MeasurableModal({
   cadence: string
   defaultOwnerId: string
   defaultOwnerName: string
+  preselectedMeetingId?:string
   onClose: () => void
   onSaved: () => void
 }) {
@@ -341,6 +343,8 @@ function MeasurableModal({
   const sourceTeamId = initial?.sourceTeamId || companyId
   const [sourceUrl, setSourceUrl] = useState(initial?.sourceUrl || '')
   const [teamIds, setTeamIds] = useState(() => assignedTeams(sourceTeamId, initial?.assignedTeamIds))
+  const [meetingIds,setMeetingIds]=useState(()=>initial?.assignedMeetingIds|| (preselectedMeetingId?[preselectedMeetingId]:[]))
+  const [privateMeetings,setPrivateMeetings]=useState<Meeting[]>([])
   const [title, setTitle] = useState(initial?.title || '')
   const [group, setGroup] = useState(initial?.group || '')
   const [ownerId, setOwnerId] = useState(initial?.ownerId || defaultOwnerId || '')
@@ -351,6 +355,17 @@ function MeasurableModal({
   const [target2, setTarget2] = useState(initial?.goal?.target2 === null || initial?.goal?.target2 === undefined ? '' : String(initial.goal.target2))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+
+  useEffect(()=>{
+    if(!scorecardEditing)return
+    let active=true
+    Promise.all([getMeetings(sourceTeamId),getMeetingTypes(sourceTeamId)]).then(([result,catalog])=>{
+      if(!active)return
+      const oneOnOneTypeIds=new Set(catalog.types.filter(type=>type.id==='one-on-one'&&type.scope==='private'&&!type.templateOnly).map(type=>type.id))
+      setPrivateMeetings(result.rows.filter(meeting=>!meeting.archivedAt&&oneOnOneTypeIds.has(meeting.meetingTypeId||'')))
+    }).catch(error=>{if(active)setErr(error.message||'Could not load one-on-one meetings.')})
+    return()=>{active=false}
+  },[sourceTeamId,scorecardEditing])
 
   const submit = async () => {
     if (!title.trim()) { setErr('A measurable needs a title.'); return }
@@ -364,7 +379,7 @@ function MeasurableModal({
         id: initial?.id,
         rev: initial?.rev,
         title: title.trim(),
-        group: group.trim(), ...(scorecardEditing ? {sourceUrl: validUrl, assignedTeamIds: teamIds} : {}),
+        group: group.trim(), ...(scorecardEditing ? {sourceUrl: validUrl, assignedTeamIds: teamIds, assignedMeetingIds:meetingIds} : {}),
         ownerId, ownerName,
         cadence: initial?.cadence || cadence,
         valueType,
@@ -413,6 +428,7 @@ function MeasurableModal({
       </div>
       {scorecardEditing && <><div className="field"><label htmlFor="m-source">Source material link <span className="faint">(optional)</span></label><VoiceDictationInput id="m-source" className="input" type="url" placeholder="https://…" value={sourceUrl} onChange={event => setSourceUrl(event.target.value)}/><div className="field__hint">Link to the report, document, or spreadsheet used for this number.</div></div>
       <fieldset className="field team-assignments"><legend>Display in teams</legend><div className="field__hint">Selected teams use the same measurable and score history. This does not give their members permission to edit the definition. The source team manages it.</div>{companies.map(option => <label key={option.id}><input type="checkbox" checked={teamIds.includes(option.id)} disabled={option.id === sourceTeamId || busy} onChange={event => setTeamIds(ids => event.target.checked ? [...ids,option.id] : ids.filter(id => id !== option.id))}/>{option.name}{option.id === sourceTeamId ? ' (source team)' : ''}</label>)}{teamIds.filter(id => !companies.some(option => option.id === id)).map(id => <label key={id}><input type="checkbox" checked disabled/>Existing team (not currently accessible)</label>)}</fieldset></>}
+      {scorecardEditing&&<fieldset className="field team-assignments"><legend>Display in one-on-one meetings</legend><div className="field__hint">Selected meetings see this measurable and use the same score history. Only invited people can open the meeting.</div>{privateMeetings.map(meeting=><label key={meeting.id}><input type="checkbox" checked={meetingIds.includes(meeting.id)} disabled={busy} onChange={event=>setMeetingIds(ids=>event.target.checked?[...ids,meeting.id]:ids.filter(id=>id!==meeting.id))}/>{meeting.title}</label>)}{meetingIds.filter(id=>!privateMeetings.some(meeting=>meeting.id===id)).map(id=><label key={id}><input type="checkbox" checked disabled/>Existing one-on-one meeting (not currently accessible)</label>)}{!privateMeetings.length&&<div className="field__hint">No one-on-one meetings are available on this team.</div>}</fieldset>}
       <div className="row3">
         <div className="field">
           <label htmlFor="m-vt">Value</label>
