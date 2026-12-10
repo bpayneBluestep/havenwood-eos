@@ -69,7 +69,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
    setSessions(rows=>rows.map(row=>row.id===session.id?optimisticSession!:row))
   }
   writing.current=true;const ticket=++version.current;setBusy(true);setError('')
-  try{const result=await liveSessionAction({companyId,meetingId,date,command,sessionId:session?.id,rev:session?.rev,...extra});if(!mounted.current||ticket!==version.current)return;offset.current=result.serverNow-Date.now();setSessions(rows=>[result,...rows.filter(row=>row.id!==result.id)]);setSelected(result.id)}catch(error){if(mounted.current){if(optimisticSession&&session)setSessions(rows=>rows.map(row=>row.id===session.id?session:row));setError((error as Error).message)}}finally{writing.current=false;if(mounted.current)setBusy(false)}
+  try{const result=await liveSessionAction({companyId,meetingId,date,command,sessionId:session?.id,rev:session?.rev,...extra});if(!mounted.current||ticket!==version.current)return;offset.current=result.serverNow-Date.now();setSessions(rows=>[result,...rows.filter(row=>row.id!==result.id)]);setSelected(result.id);if(changesSection)setViewedIndex(null)}catch(error){if(mounted.current){if(optimisticSession&&session)setSessions(rows=>rows.map(row=>row.id===session.id?session:row));setError((error as Error).message)}}finally{writing.current=false;if(mounted.current)setBusy(false)}
  }
  async function callTangent(session:LiveSessionView){
   if(tangentBusy)return
@@ -145,7 +145,16 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
   <Link className="btn btn--sm" to={`/archive?team=${encodeURIComponent(companyId)}&meetingId=${encodeURIComponent(session.id)}`}>View this meeting in team archive</Link>
  </section>}
 
-  <div className="live-meeting__controls">{session.joined&&session.status!=='ended'&&<button className="btn live-meeting__tangent" disabled={tangentBusy} onClick={()=>void callTangent(session)}>Tangent</button>}{!session.joined&&session.status!=='ended'&&<button className="btn btn--primary" disabled={busy} onClick={()=>void act('join',session)}>Join meeting</button>}{session.canControl&&session.status!=='ended'&&<><button className="btn live-meeting__icon" aria-label={session.status==='paused'?'Resume':'Pause'} title={session.status==='paused'?'Resume':'Pause'} disabled={busy} onClick={()=>void act(session.status==='paused'?'resume':'pause',session)}><MeetingControlIcon kind={session.status==='paused'?'play':'pause'}/></button><button className="btn live-meeting__icon" aria-label="Back" title="Previous section" disabled={busy||!previous} onClick={()=>previous&&void act('select',session,{index:previous.index})}><MeetingControlIcon kind="back"/></button><button className="btn live-meeting__icon" aria-label="Next" title="Next section" disabled={busy||!next} onClick={()=>next&&void act('select',session,{index:next.index})}><MeetingControlIcon kind="next"/></button></>}{(session.canEnd||session.canControl)&&session.status!=='ended'&&<button className="btn live-meeting__end" aria-label="End meeting" title="End meeting" disabled={busy} onClick={()=>setEndFor(session.id)}>End</button>}</div>
+  <div className="live-meeting__controls">
+   {session.joined&&session.status!=='ended'&&<button className="btn live-meeting__tangent" disabled={tangentBusy} onClick={()=>void callTangent(session)}>Tangent</button>}
+   {!session.joined&&session.status!=='ended'&&<button className="btn btn--primary" disabled={busy} onClick={()=>void act('join',session)}>Join meeting</button>}
+   {session.canControl&&session.status!=='ended'&&<button className="btn live-meeting__icon" aria-label={session.status==='paused'?'Resume':'Pause'} title={session.status==='paused'?'Resume':'Pause'} disabled={busy} onClick={()=>void act(session.status==='paused'?'resume':'pause',session)}><MeetingControlIcon kind={session.status==='paused'?'play':'pause'}/></button>}
+   {session.joined&&session.status!=='ended'&&<>
+    <button className="btn live-meeting__icon" aria-label="Back" title="Previous section" disabled={busy||!previous} onClick={()=>previous&&void act('select',session,{index:previous.index})}><MeetingControlIcon kind="back"/></button>
+    <button className="btn live-meeting__icon" aria-label="Next" title="Next section" disabled={busy||!next} onClick={()=>next&&void act('select',session,{index:next.index})}><MeetingControlIcon kind="next"/></button>
+   </>}
+   {(session.canEnd||session.canControl)&&session.status!=='ended'&&<button className="btn live-meeting__end" aria-label="End meeting" title="End meeting" disabled={busy} onClick={()=>setEndFor(session.id)}>End</button>}
+  </div>
  {tangentAlert&&<TangentFireworks key={'fireworks-'+tangentAlert.id}/>}
  {tangentAlert&&<div key={'alert-'+tangentAlert.id} className="live-meeting__alert" role="alert" aria-live="assertive"><strong>Tangent called.</strong><PersonName name={tangentAlert.name}/><button className="btn btn--sm" aria-label="Dismiss tangent alert" onClick={()=>setTangentAlert(null)}>Dismiss</button></div>}
  {sidebar?createPortal(<><LiveMeetingAttendees session={session} roster={roster} serverOffset={offset.current} unavailable={presenceUnavailable}/>{agendaView}</>,sidebar):<><LiveMeetingAttendees session={session} roster={roster} serverOffset={offset.current} unavailable={presenceUnavailable}/>{agendaView}</>}

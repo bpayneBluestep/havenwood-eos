@@ -23,7 +23,8 @@ export function validateLiveTangent(session:LiveSession,actorId:string,participa
  if(session.status==='ended')throw new Error('This meeting has ended.')
 }
 export function changeLiveSection(session:LiveSession,actorId:string,command:string,now:number,index?:number,participants:LiveParticipant[]=[]):LiveSession {
- if(actorId!==session.hostId&&!(command==='end'&&participants.some(person=>person.userId===actorId)))throw new Error('Only the facilitator can control the meeting timer. Joined participants may end the meeting.')
+ const joined=participants.some(person=>person.userId===actorId)
+ if(actorId!==session.hostId&&!(joined&&['next','select','end'].includes(command)))throw new Error('Only the facilitator can pause or resume. Joined participants may navigate or end the meeting.')
  if(session.status==='ended')throw new Error('This meeting has ended.')
  const result={...session,sections:session.sections.map(section=>({...section})),rev:session.rev+1}
  function settle(){result.sections[result.activeIndex].spentMs=liveSectionMs(session,session.activeIndex,now);result.activeStartedAt=null}

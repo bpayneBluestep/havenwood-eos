@@ -9,6 +9,17 @@ describe('live meeting timer',()=>{
  it('excludes paused time',()=>{const paused=changeLiveSection(session(),'host','pause',4000);expect(liveSectionMs(paused,0,9000)).toBe(3000);const resumed=changeLiveSection(paused,'host','resume',10000);expect(liveSectionMs(resumed,0,11000)).toBe(4000)})
  it('persists final totals and refuses further timer changes',()=>{const ended=changeLiveSection(session(),'host','end',6000);expect(ended.endedAt).toBe(6000);expect(liveSectionMs(ended,0,10000)).toBe(5000);expect(()=>changeLiveSection(ended,'host','next',11000)).toThrow('ended')})
  it('does not let a participant control the facilitator timer',()=>{expect(()=>changeLiveSection(session(),'attendee','end',5000)).toThrow('Only the facilitator')})
+ it('lets joined participants move forward and back, but rejects an unjoined person',()=>{
+  const people=[{userId:'member',name:'Member',joinedAt:1,rating:null,updatedAt:1}]
+  const forward=changeLiveSection(session(),'member','next',4000,undefined,people)
+  expect(forward.activeIndex).toBe(1)
+  expect(forward.sections[0].spentMs).toBe(3000)
+  const back=changeLiveSection(forward,'member','select',6000,0,people)
+  expect(back.activeIndex).toBe(0)
+  expect(()=>changeLiveSection(session(),'outsider','next',4000,undefined,people)).toThrow('facilitator')
+  expect(()=>changeLiveSection(session(),'outsider','select',4000,1,people)).toThrow('facilitator')
+  expect(()=>changeLiveSection(session(),'member','pause',4000,undefined,people)).toThrow('facilitator')
+ })
  it('rejects unknown sections and commands without mutating the session',()=>{const original=session();expect(()=>changeLiveSection(original,'host','select',5000,100)).toThrow();expect(()=>changeLiveSection(original,'host','bad',5000)).toThrow();expect(original.sections[0].spentMs).toBe(0)})
 })
 describe('joined participants and ratings',()=>{
