@@ -103,7 +103,7 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
       ) : visibleRows.length === 0 ? (
         <div className="card">
           <Empty title={meetingId?'No scorecard items selected':'No measurables yet'}>
-            {meetingId?'Select this one-on-one in the Display in one-on-one meetings list on a measurable.':'Add the 5–15 numbers your leadership team already reviews each week. Each one needs an owner and a goal — everything else is derived.'}
+            {meetingId?'Select this one-on-one under Display in on a measurable.':'Add the 5–15 numbers your leadership team already reviews each week. Each one needs an owner and a goal — everything else is derived.'}
           </Empty>
         </div>
       ) : (
@@ -344,7 +344,7 @@ function MeasurableModal({
   const [sourceUrl, setSourceUrl] = useState(initial?.sourceUrl || '')
   const [teamIds, setTeamIds] = useState(() => assignedTeams(sourceTeamId, initial?.assignedTeamIds))
   const [meetingIds,setMeetingIds]=useState(()=>initial?.assignedMeetingIds|| (preselectedMeetingId?[preselectedMeetingId]:[]))
-  const [privateMeetings,setPrivateMeetings]=useState<{meeting:Meeting;teamId:string;teamName:string}[]>([])
+  const [privateMeetings,setPrivateMeetings]=useState<{meeting:Meeting;teamId:string}[]>([])
   const [title, setTitle] = useState(initial?.title || '')
   const [group, setGroup] = useState(initial?.group || '')
   const [ownerId, setOwnerId] = useState(initial?.ownerId || defaultOwnerId || '')
@@ -356,12 +356,27 @@ function MeasurableModal({
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
+  const meetingsByTeam = useMemo(() => {
+    const grouped = new Map<string, Meeting[]>()
+    const seen = new Set<string>()
+    for (const {meeting, teamId} of privateMeetings) {
+      if (seen.has(meeting.id)) continue
+      seen.add(meeting.id)
+      const rows = grouped.get(teamId) || []
+      rows.push(meeting)
+      grouped.set(teamId, rows)
+    }
+    for (const rows of grouped.values()) rows.sort((a, b) =>
+      (b.recurrence?.start || b.nextDate || '').localeCompare(a.recurrence?.start || a.nextDate || '') || a.title.localeCompare(b.title))
+    return grouped
+  }, [privateMeetings])
+
   useEffect(()=>{
     if(!scorecardEditing)return
     let active=true
     Promise.allSettled(companies.map(async option=>({option,result:await getMeetings(option.id)}))).then(results=>{
       if(!active)return
-      setPrivateMeetings(results.flatMap(result=>result.status==='fulfilled'?result.value.result.rows.filter(meeting=>!meeting.archivedAt&&meeting.meetingTypeId==='one-on-one').map(meeting=>({meeting,teamId:result.value.option.id,teamName:result.value.option.name})):[]))
+      setPrivateMeetings(results.flatMap(result=>result.status==='fulfilled'?result.value.result.rows.filter(meeting=>!meeting.archivedAt&&meeting.meetingTypeId==='one-on-one').map(meeting=>({meeting,teamId:result.value.option.id})):[]))
       if(results.some(result=>result.status==='rejected'))setErr('Some teams’ one-on-one meetings could not be loaded. Reload and try again.')
     }).catch(error=>{if(active)setErr(error.message||'Could not load one-on-one meetings.')})
     return()=>{active=false}
@@ -427,8 +442,29 @@ function MeasurableModal({
         </div>
       </div>
       {scorecardEditing && <><div className="field"><label htmlFor="m-source">Source material link <span className="faint">(optional)</span></label><VoiceDictationInput id="m-source" className="input" type="url" placeholder="https://…" value={sourceUrl} onChange={event => setSourceUrl(event.target.value)}/><div className="field__hint">Link to the report, document, or spreadsheet used for this number.</div></div>
-      <fieldset className="field team-assignments"><legend>Display in teams</legend><div className="field__hint">Selected teams use the same measurable and score history. This does not give their members permission to edit the definition. The source team manages it.</div>{companies.map(option => <label key={option.id}><input type="checkbox" checked={teamIds.includes(option.id)} disabled={option.id === sourceTeamId || busy || privateMeetings.some(row=>row.teamId===option.id&&meetingIds.includes(row.meeting.id))} onChange={event => setTeamIds(ids => event.target.checked ? [...ids,option.id] : ids.filter(id => id !== option.id))}/>{option.name}{option.id === sourceTeamId ? ' (source team)' : ''}</label>)}{teamIds.filter(id => !companies.some(option => option.id === id)).map(id => <label key={id}><input type="checkbox" checked disabled/>Existing team (not currently accessible)</label>)}</fieldset></>}
-      {scorecardEditing&&<fieldset className="field team-assignments"><legend>Display in one-on-one meetings</legend><div className="field__hint">Selected meetings see this measurable and use the same score history. Only invited people can open the meeting. Selecting a meeting also selects its team.</div>{privateMeetings.map(({meeting,teamId,teamName})=><label key={meeting.id}><input type="checkbox" checked={meetingIds.includes(meeting.id)} disabled={busy} onChange={event=>{setMeetingIds(ids=>event.target.checked?[...ids,meeting.id]:ids.filter(id=>id!==meeting.id));if(event.target.checked)setTeamIds(ids=>ids.includes(teamId)?ids:[...ids,teamId])}}/>{teamName} · {meeting.title}</label>)}{meetingIds.filter(id=>!privateMeetings.some(row=>row.meeting.id===id)).map(id=><label key={id}><input type="checkbox" checked disabled/>Existing one-on-one meeting (not currently accessible)</label>)}{!privateMeetings.length&&<div className="field__hint">No one-on-one meetings are available to you.</div>}</fieldset>}
+      <fieldset className="field team-assignments">
+        <legend>Display in</legend>
+        <div className="field__hint">Choose teams and specific one-on-one meetings. They use the same score history. Only invited people can open a private meeting. Selecting a meeting also selects its team. The source team manages the definition.</div>
+        {companies.map(option => {
+          const meetings = meetingsByTeam.get(option.id) || []
+          const selectedCount = meetings.filter(meeting => meetingIds.includes(meeting.id)).length
+          return <div className="team-assignments__team" key={option.id}>
+            <label><input type="checkbox" checked={teamIds.includes(option.id)} disabled={option.id === sourceTeamId || busy || selectedCount > 0} onChange={event => setTeamIds(ids => event.target.checked ? [...ids,option.id] : ids.filter(id => id !== option.id))}/>{option.name}{option.id === sourceTeamId ? ' (source team)' : ''}</label>
+            {meetings.length > 0 && <details className="team-assignments__meetings">
+              <summary>One-on-one meetings ({selectedCount} of {meetings.length} selected)</summary>
+              {meetings.map(meeting => <label key={meeting.id}>
+                <input type="checkbox" checked={meetingIds.includes(meeting.id)} disabled={busy} onChange={event => {
+                  setMeetingIds(ids => event.target.checked ? [...ids,meeting.id] : ids.filter(id => id !== meeting.id))
+                  if (event.target.checked) setTeamIds(ids => ids.includes(option.id) ? ids : [...ids,option.id])
+                }}/>
+                {meeting.title} · {meeting.recurrence?.start || meeting.nextDate || meeting.id}
+              </label>)}
+            </details>}
+          </div>
+        })}
+        {teamIds.filter(id => !companies.some(option => option.id === id)).map(id => <label key={id}><input type="checkbox" checked disabled/>Existing team (not currently accessible)</label>)}
+        {meetingIds.filter(id => !privateMeetings.some(row => row.meeting.id === id)).map(id => <label key={id}><input type="checkbox" checked disabled/>Existing one-on-one meeting (not currently accessible)</label>)}
+      </fieldset></>}
       <div className="row3">
         <div className="field">
           <label htmlFor="m-vt">Value</label>
