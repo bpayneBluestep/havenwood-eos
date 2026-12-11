@@ -102,13 +102,16 @@ describe('scorecard browser comments',()=>{
   await user.click(screen.getByRole('button',{name:'Save'}))
   await waitFor(()=>expect(api.saveMeasurable).toHaveBeenCalledWith(expect.objectContaining({id:'measure',assignedTeamIds:['source','second'],assignedMeetingIds:['meeting-a','meeting-b']})))
  })
- it('shows same-name meetings once each with their dates',async()=>{
-  api.getMeetings.mockImplementation(async(teamId:string)=>({rows:teamId==='source'?[{id:'first',title:'One-on-one',meetingTypeId:'one-on-one',recurrence:{start:'2026-12-01'}},{id:'second',title:'One-on-one',meetingTypeId:'one-on-one',recurrence:{start:'2026-12-08'}}]:[]}))
+ it('groups same-name meetings on one date and saves every record in the group',async()=>{
+  api.getMeetings.mockImplementation(async(teamId:string)=>({rows:teamId==='source'?[{id:'first',title:'One-on-one',meetingTypeId:'one-on-one',recurrence:{start:'2026-12-01'}},{id:'duplicate',title:'One-on-one',meetingTypeId:'one-on-one',recurrence:{start:'2026-12-01'}},{id:'second',title:'One-on-one',meetingTypeId:'one-on-one',recurrence:{start:'2026-12-08'}}]:[]}))
   render(<Scorecard/>);const user=userEvent.setup();await screen.findByText('Example measurable');await user.click(screen.getAllByRole('button',{name:'Row actions'})[0]);await user.click(screen.getByRole('button',{name:'Edit measurable'}))
   const sourceChoices=screen.getByRole('checkbox',{name:'Source team (source team)'}).closest('.team-assignments__team')!
   await user.click(await within(sourceChoices as HTMLElement).findByText('One-on-one meetings (0 of 2 selected)'))
-  expect(within(sourceChoices as HTMLElement).getByRole('checkbox',{name:'One-on-one · 2026-12-01'})).toBeTruthy()
+  expect(within(sourceChoices as HTMLElement).getByRole('checkbox',{name:'One-on-one · 2026-12-01 (2 meetings)'})).toBeTruthy()
   expect(within(sourceChoices as HTMLElement).getByRole('checkbox',{name:'One-on-one · 2026-12-08'})).toBeTruthy()
+  await user.click(within(sourceChoices as HTMLElement).getByRole('checkbox',{name:'One-on-one · 2026-12-01 (2 meetings)'}))
+  await user.click(screen.getByRole('button',{name:'Save'}))
+  await waitFor(()=>expect(api.saveMeasurable).toHaveBeenCalledWith(expect.objectContaining({assignedMeetingIds:['first','duplicate']})))
  })
  it('writes a shared score using the source calendar key',async()=>{
   api.getScorecard.mockResolvedValue({rows:[{...measurable,cells:[{periodKey:'2026-11-09',scorePeriodKey:'2026-W46',value:12,status:'green',goal:measurable.goal,enteredBy:'a',at:''}]}],periods:['2026-11-09'],currentPeriod:'2026-11-09'});render(<Scorecard/>);const input=await screen.findByRole('spinbutton');fireEvent.change(input,{target:{value:'22'}});fireEvent.blur(input);await waitFor(()=>expect(api.setScore).toHaveBeenCalledWith('measure','2026-W46',22))

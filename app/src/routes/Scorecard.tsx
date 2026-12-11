@@ -357,18 +357,21 @@ function MeasurableModal({
   const [err, setErr] = useState<string | null>(null)
 
   const meetingsByTeam = useMemo(() => {
-    const grouped = new Map<string, Meeting[]>()
+    const grouped = new Map<string, Map<string, {title:string;date:string;meetings:Meeting[]}>>()
     const seen = new Set<string>()
     for (const {meeting, teamId} of privateMeetings) {
       if (seen.has(meeting.id)) continue
       seen.add(meeting.id)
-      const rows = grouped.get(teamId) || []
-      rows.push(meeting)
-      grouped.set(teamId, rows)
+      const date = meeting.recurrence?.start || meeting.nextDate || meeting.id
+      const key = `${meeting.title}\u0000${date}`
+      const choices = grouped.get(teamId) || new Map()
+      const choice = choices.get(key) || {title:meeting.title,date,meetings:[]}
+      choice.meetings.push(meeting)
+      choices.set(key, choice)
+      grouped.set(teamId, choices)
     }
-    for (const rows of grouped.values()) rows.sort((a, b) =>
-      (b.recurrence?.start || b.nextDate || '').localeCompare(a.recurrence?.start || a.nextDate || '') || a.title.localeCompare(b.title))
-    return grouped
+    return new Map(Array.from(grouped, ([teamId, choices]) => [teamId, Array.from(choices.values()).sort((a, b) =>
+      b.date.localeCompare(a.date) || a.title.localeCompare(b.title))]))
   }, [privateMeetings])
 
   useEffect(()=>{
@@ -447,17 +450,19 @@ function MeasurableModal({
         <div className="field__hint">Choose teams and specific one-on-one meetings. They use the same score history. Only invited people can open a private meeting. Selecting a meeting also selects its team. The source team manages the definition.</div>
         {companies.map(option => {
           const meetings = meetingsByTeam.get(option.id) || []
-          const selectedCount = meetings.filter(meeting => meetingIds.includes(meeting.id)).length
+          const selectedCount = meetings.filter(choice => choice.meetings.every(meeting => meetingIds.includes(meeting.id))).length
+          const partialCount = meetings.filter(choice => choice.meetings.some(meeting => meetingIds.includes(meeting.id)) && !choice.meetings.every(meeting => meetingIds.includes(meeting.id))).length
           return <div className="team-assignments__team" key={option.id}>
-            <label><input type="checkbox" checked={teamIds.includes(option.id)} disabled={option.id === sourceTeamId || busy || selectedCount > 0} onChange={event => setTeamIds(ids => event.target.checked ? [...ids,option.id] : ids.filter(id => id !== option.id))}/>{option.name}{option.id === sourceTeamId ? ' (source team)' : ''}</label>
+            <label><input type="checkbox" checked={teamIds.includes(option.id)} disabled={option.id === sourceTeamId || busy || selectedCount + partialCount > 0} onChange={event => setTeamIds(ids => event.target.checked ? [...ids,option.id] : ids.filter(id => id !== option.id))}/>{option.name}{option.id === sourceTeamId ? ' (source team)' : ''}</label>
             {meetings.length > 0 && <details className="team-assignments__meetings">
-              <summary>One-on-one meetings ({selectedCount} of {meetings.length} selected)</summary>
-              {meetings.map(meeting => <label key={meeting.id}>
-                <input type="checkbox" checked={meetingIds.includes(meeting.id)} disabled={busy} onChange={event => {
-                  setMeetingIds(ids => event.target.checked ? [...ids,meeting.id] : ids.filter(id => id !== meeting.id))
+              <summary>One-on-one meetings ({selectedCount} of {meetings.length} selected{partialCount ? `, ${partialCount} partial` : ''})</summary>
+              {meetings.map(choice => <label key={`${choice.title}:${choice.date}`}>
+                <input type="checkbox" checked={choice.meetings.every(meeting => meetingIds.includes(meeting.id))} aria-checked={choice.meetings.some(meeting => meetingIds.includes(meeting.id)) && !choice.meetings.every(meeting => meetingIds.includes(meeting.id)) ? 'mixed' : undefined} disabled={busy} onChange={event => {
+                  const idsForChoice = choice.meetings.map(meeting => meeting.id)
+                  setMeetingIds(ids => event.target.checked ? Array.from(new Set([...ids,...idsForChoice])) : ids.filter(id => !idsForChoice.includes(id)))
                   if (event.target.checked) setTeamIds(ids => ids.includes(option.id) ? ids : [...ids,option.id])
                 }}/>
-                {meeting.title} · {meeting.recurrence?.start || meeting.nextDate || meeting.id}
+                {choice.title} · {choice.date}{choice.meetings.length > 1 ? ` (${choice.meetings.length} meetings)` : ''}
               </label>)}
             </details>}
           </div>
