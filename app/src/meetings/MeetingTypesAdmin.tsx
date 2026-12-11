@@ -180,7 +180,7 @@ export default function MeetingTypesAdmin() {
      <label className="meeting-template-admin__mapping"><span className="sr-only">Template for {type.name}</span><select className="select" aria-label={`Template for ${type.name}`} value={currentTemplateId(catalog,type.id)} disabled={busy} onChange={event=>assignOne(type.id,event.target.value)}>{templates.map(value=><option key={value.id} value={value.id}>{value.name}</option>)}</select></label>
     </div>)}
    </div>
-   <p className="meeting-template-admin__footnote">A team-specific override can replace this default. Teams without an override use the organization assignment.</p>
+   <p className="meeting-template-admin__footnote">All one-on-one meetings use the organization template. For other meeting types, a team-specific override can replace the default. Running meetings keep their saved agenda.</p>
   </div>
  </section>
 }

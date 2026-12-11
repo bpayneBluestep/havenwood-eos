@@ -89,6 +89,14 @@ describe('scorecard browser comments',()=>{
   await user.click(screen.getByRole('checkbox',{name:'Second team'}));await user.clear(screen.getByLabelText(/Source material link/));await user.type(screen.getByLabelText(/Source material link/),'https://example.com/new')
   await user.click(screen.getByRole('button',{name:'Save'}));await waitFor(()=>expect(api.saveMeasurable).toHaveBeenCalledWith(expect.objectContaining({sourceUrl:'https://example.com/new',assignedTeamIds:['source','second'],rev:2})))
  })
+ it('assigns one measurable to one-on-one meetings on several teams',async()=>{
+  api.getMeetings.mockImplementation(async(teamId:string)=>({rows:teamId==='source'?[{id:'meeting-a',title:'Private A',meetingTypeId:'one-on-one'}]:[{id:'meeting-b',title:'Private B',meetingTypeId:'one-on-one'}]}))
+  render(<Scorecard/>);const user=userEvent.setup();await screen.findByText('Example measurable');await user.click(screen.getAllByRole('button',{name:'Row actions'})[0]);await user.click(screen.getByRole('button',{name:'Edit measurable'}))
+  await user.click(await screen.findByRole('checkbox',{name:'Source team · Private A'}));await user.click(screen.getByRole('checkbox',{name:'Second team · Private B'}))
+  expect((screen.getByRole('checkbox',{name:'Second team'}) as HTMLInputElement).checked).toBe(true)
+  await user.click(screen.getByRole('button',{name:'Save'}))
+  await waitFor(()=>expect(api.saveMeasurable).toHaveBeenCalledWith(expect.objectContaining({id:'measure',assignedTeamIds:['source','second'],assignedMeetingIds:['meeting-a','meeting-b']})))
+ })
  it('writes a shared score using the source calendar key',async()=>{
   api.getScorecard.mockResolvedValue({rows:[{...measurable,cells:[{periodKey:'2026-11-09',scorePeriodKey:'2026-W46',value:12,status:'green',goal:measurable.goal,enteredBy:'a',at:''}]}],periods:['2026-11-09'],currentPeriod:'2026-11-09'});render(<Scorecard/>);const input=await screen.findByRole('spinbutton');fireEvent.change(input,{target:{value:'22'}});fireEvent.blur(input);await waitFor(()=>expect(api.setScore).toHaveBeenCalledWith('measure','2026-W46',22))
  })
@@ -157,7 +165,7 @@ describe('issue team checkboxes',()=>{
 describe('live meetings and action items',()=>{
  const live=()=>({id:'live',companyId:'source',meetingId:'',date:'2026-11-12',title:'Example live meeting',hostId:'b',hostName:'Owner B',status:'running' as const,activeIndex:0,activeStartedAt:Date.now(),startedAt:Date.now(),endedAt:null,sections:defaultLiveSections(),rev:1,participants:[{userId:'b',name:'Owner B',joinedAt:1,rating:null,updatedAt:1}],joined:false,canControl:false,serverNow:Date.now()})
  it('joins an existing session from the lobby',async()=>{
-  state.current.liveMeetings=true;const session=live();api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue({...session,joined:true,participants:[...session.participants,{userId:'a',name:'Owner A',joinedAt:2,rating:null,updatedAt:2}]});render(<LiveMeetings companyId="source"/>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Join meeting'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'join',sessionId:'live'})));expect(screen.getByRole('complementary',{name:'Meeting agenda'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Next'})).toBeNull()
+  state.current.liveMeetings=true;const session=live();api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue({...session,joined:true,participants:[...session.participants,{userId:'a',name:'Owner A',joinedAt:2,rating:null,updatedAt:2}]});render(<LiveMeetings companyId="source"/>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Join meeting'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'join',sessionId:'live'})));expect(screen.getByRole('complementary',{name:'Meeting agenda'})).toBeTruthy();expect(screen.getByRole('button',{name:'Next'})).toBeTruthy()
  })
  it('starts a shared meeting and gives the facilitator timer controls',async()=>{
   state.current.liveMeetings=true;api.getLiveSessions.mockResolvedValue({sessions:[],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue({...live(),hostId:'a',hostName:'Owner A',joined:true,canControl:true});render(<LiveMeetings companyId="source"/>);const user=userEvent.setup();await user.click(screen.getByRole('button',{name:'Start a meeting'}));await screen.findByRole('button',{name:'Next'});expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'start',companyId:'source'}));await user.click(screen.getByRole('button',{name:'Pause'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'pause',sessionId:'live',rev:1})))
@@ -222,7 +230,7 @@ describe('live meetings and action items',()=>{
   render(<LiveMeetings companyId="source"/>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Open meeting'}))
   const seconds=(label:string)=>{const [m,s]=screen.getByLabelText(label).textContent!.split(':').map(Number);return m*60+s}
   expect(seconds('Total time spent')-seconds('Section time spent')).toBe(60)
-  expect(screen.queryByRole('button',{name:'Next'})).toBeNull()
+  expect(screen.getByRole('button',{name:'Next'})).toBeTruthy()
   await user.click(screen.getByRole('button',{name:'Tangent'}));await screen.findByText('Tangent called.')
   expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'tangent',sessionId:'live'}))
   expect(screen.getByRole('alert').textContent).toContain('Owner A');expect(screen.getByTestId('tangent-fireworks')).toBeTruthy()

@@ -2,7 +2,7 @@ import {weekSundayLabel} from '../lib/periodLabels'
 import {validateSourceUrl, assignedTeams, compareMeasurables, orderMeasurables, redPeriodLabel, greenPeriodLabel} from '../../../platform/scorecardModel'
 import {newestPeriods} from '../lib/listModel'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getMeetingScorecard, getMeetings, getMeetingTypes, getScorecard, saveMeasurable, setScore, archiveMeasurable, saveScorecardSections } from '../api'
+import { getMeetingScorecard, getMeetings, getScorecard, saveMeasurable, setScore, archiveMeasurable, saveScorecardSections } from '../api'
 import type { Measurable, Scorecard as SC, Cell, Meeting } from '../api'
 import { useApp } from '../state'
 import {
@@ -344,7 +344,7 @@ function MeasurableModal({
   const [sourceUrl, setSourceUrl] = useState(initial?.sourceUrl || '')
   const [teamIds, setTeamIds] = useState(() => assignedTeams(sourceTeamId, initial?.assignedTeamIds))
   const [meetingIds,setMeetingIds]=useState(()=>initial?.assignedMeetingIds|| (preselectedMeetingId?[preselectedMeetingId]:[]))
-  const [privateMeetings,setPrivateMeetings]=useState<Meeting[]>([])
+  const [privateMeetings,setPrivateMeetings]=useState<{meeting:Meeting;teamId:string;teamName:string}[]>([])
   const [title, setTitle] = useState(initial?.title || '')
   const [group, setGroup] = useState(initial?.group || '')
   const [ownerId, setOwnerId] = useState(initial?.ownerId || defaultOwnerId || '')
@@ -359,13 +359,13 @@ function MeasurableModal({
   useEffect(()=>{
     if(!scorecardEditing)return
     let active=true
-    Promise.all([getMeetings(sourceTeamId),getMeetingTypes(sourceTeamId)]).then(([result,catalog])=>{
+    Promise.allSettled(companies.map(async option=>({option,result:await getMeetings(option.id)}))).then(results=>{
       if(!active)return
-      const oneOnOneTypeIds=new Set(catalog.types.filter(type=>type.id==='one-on-one'&&type.scope==='private'&&!type.templateOnly).map(type=>type.id))
-      setPrivateMeetings(result.rows.filter(meeting=>!meeting.archivedAt&&oneOnOneTypeIds.has(meeting.meetingTypeId||'')))
+      setPrivateMeetings(results.flatMap(result=>result.status==='fulfilled'?result.value.result.rows.filter(meeting=>!meeting.archivedAt&&meeting.meetingTypeId==='one-on-one').map(meeting=>({meeting,teamId:result.value.option.id,teamName:result.value.option.name})):[]))
+      if(results.some(result=>result.status==='rejected'))setErr('Some teams’ one-on-one meetings could not be loaded. Reload and try again.')
     }).catch(error=>{if(active)setErr(error.message||'Could not load one-on-one meetings.')})
     return()=>{active=false}
-  },[sourceTeamId,scorecardEditing])
+  },[companies,scorecardEditing])
 
   const submit = async () => {
     if (!title.trim()) { setErr('A measurable needs a title.'); return }
@@ -427,8 +427,8 @@ function MeasurableModal({
         </div>
       </div>
       {scorecardEditing && <><div className="field"><label htmlFor="m-source">Source material link <span className="faint">(optional)</span></label><VoiceDictationInput id="m-source" className="input" type="url" placeholder="https://…" value={sourceUrl} onChange={event => setSourceUrl(event.target.value)}/><div className="field__hint">Link to the report, document, or spreadsheet used for this number.</div></div>
-      <fieldset className="field team-assignments"><legend>Display in teams</legend><div className="field__hint">Selected teams use the same measurable and score history. This does not give their members permission to edit the definition. The source team manages it.</div>{companies.map(option => <label key={option.id}><input type="checkbox" checked={teamIds.includes(option.id)} disabled={option.id === sourceTeamId || busy} onChange={event => setTeamIds(ids => event.target.checked ? [...ids,option.id] : ids.filter(id => id !== option.id))}/>{option.name}{option.id === sourceTeamId ? ' (source team)' : ''}</label>)}{teamIds.filter(id => !companies.some(option => option.id === id)).map(id => <label key={id}><input type="checkbox" checked disabled/>Existing team (not currently accessible)</label>)}</fieldset></>}
-      {scorecardEditing&&<fieldset className="field team-assignments"><legend>Display in one-on-one meetings</legend><div className="field__hint">Selected meetings see this measurable and use the same score history. Only invited people can open the meeting.</div>{privateMeetings.map(meeting=><label key={meeting.id}><input type="checkbox" checked={meetingIds.includes(meeting.id)} disabled={busy} onChange={event=>setMeetingIds(ids=>event.target.checked?[...ids,meeting.id]:ids.filter(id=>id!==meeting.id))}/>{meeting.title}</label>)}{meetingIds.filter(id=>!privateMeetings.some(meeting=>meeting.id===id)).map(id=><label key={id}><input type="checkbox" checked disabled/>Existing one-on-one meeting (not currently accessible)</label>)}{!privateMeetings.length&&<div className="field__hint">No one-on-one meetings are available on this team.</div>}</fieldset>}
+      <fieldset className="field team-assignments"><legend>Display in teams</legend><div className="field__hint">Selected teams use the same measurable and score history. This does not give their members permission to edit the definition. The source team manages it.</div>{companies.map(option => <label key={option.id}><input type="checkbox" checked={teamIds.includes(option.id)} disabled={option.id === sourceTeamId || busy || privateMeetings.some(row=>row.teamId===option.id&&meetingIds.includes(row.meeting.id))} onChange={event => setTeamIds(ids => event.target.checked ? [...ids,option.id] : ids.filter(id => id !== option.id))}/>{option.name}{option.id === sourceTeamId ? ' (source team)' : ''}</label>)}{teamIds.filter(id => !companies.some(option => option.id === id)).map(id => <label key={id}><input type="checkbox" checked disabled/>Existing team (not currently accessible)</label>)}</fieldset></>}
+      {scorecardEditing&&<fieldset className="field team-assignments"><legend>Display in one-on-one meetings</legend><div className="field__hint">Selected meetings see this measurable and use the same score history. Only invited people can open the meeting. Selecting a meeting also selects its team.</div>{privateMeetings.map(({meeting,teamId,teamName})=><label key={meeting.id}><input type="checkbox" checked={meetingIds.includes(meeting.id)} disabled={busy} onChange={event=>{setMeetingIds(ids=>event.target.checked?[...ids,meeting.id]:ids.filter(id=>id!==meeting.id));if(event.target.checked)setTeamIds(ids=>ids.includes(teamId)?ids:[...ids,teamId])}}/>{teamName} · {meeting.title}</label>)}{meetingIds.filter(id=>!privateMeetings.some(row=>row.meeting.id===id)).map(id=><label key={id}><input type="checkbox" checked disabled/>Existing one-on-one meeting (not currently accessible)</label>)}{!privateMeetings.length&&<div className="field__hint">No one-on-one meetings are available to you.</div>}</fieldset>}
       <div className="row3">
         <div className="field">
           <label htmlFor="m-vt">Value</label>

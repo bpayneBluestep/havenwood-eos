@@ -171,8 +171,8 @@ export function ErrorBanner({ error, onDismiss }: { error: string | null; onDism
 }
 
 export function Modal({
-  title, onClose, children, footer, wide,
-}: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  title, onClose, children, footer, wide, clearBackdrop,
+}: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; clearBackdrop?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
@@ -180,7 +180,7 @@ export function Modal({
   }, [onClose])
 
   return (
-    <div className="scrim" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div className={'scrim' + (clearBackdrop ? ' scrim--clear' : '')} onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className={'modal' + (wide ? ' modal--wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal__head">
           <h2>{title}</h2>
