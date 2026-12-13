@@ -1,7 +1,7 @@
 import LiveMeetings from '../meetings/LiveMeetings'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { getMeetings, saveMeeting, getMeetingTypes, liveSessionAction } from '../api'
+import { ApiError, getMeetings, saveMeeting, getMeetingTypes, liveSessionAction } from '../api'
 import type { Meeting, MeetingFreq, Person, Recurrence } from '../api'
 import { useApp } from '../state'
 import { Avatar, Empty, ErrorBanner, Loading, Modal, fmtDate, firstLast, todayIso } from '../lib/ui'
@@ -27,6 +27,8 @@ export default function Meetings() {
     ? undefined
     : new URLSearchParams(location.search).get('session') || undefined
 
+  const closeAdding = () => { setAdding(false); setAddingMeetingTypeId(undefined) }
+
   const load = useCallback(() => {
     setErr(null)
     getMeetings(company.id, false).then(r => setRows(r.rows)).catch(e => setErr(e.message))
@@ -46,7 +48,7 @@ export default function Meetings() {
         {!liveOpen && <div className="page__actions">
           <Link className="btn" to={`/archive?team=${encodeURIComponent(company.id)}`}>Archive</Link>
           <button className="btn" onClick={()=>setScheduledOpen(true)}>Scheduled meetings</button>
-          <button className="btn btn--primary" onClick={() => setAdding(true)}>+ Schedule meeting</button>
+          <button className="btn btn--primary" onClick={() => {setAddingMeetingTypeId(undefined);setAdding(true)}}>+ Schedule meeting</button>
         </div>}
       </div>}
 
@@ -90,12 +92,12 @@ export default function Meetings() {
       </Modal>}
 
       {adding && (
-        <Modal title={addingMeetingTypeId?'Start private meeting':'New meeting'} onClose={() => setAdding(false)}>
+        <Modal title={addingMeetingTypeId?'Start private meeting':'New meeting'} onClose={closeAdding}>
           <MeetingForm
             initialMeetingTypeId={addingMeetingTypeId}
             startImmediately={!!addingMeetingTypeId}
-            onDone={(m,sessionId,date) => { setAdding(false); nav(`/meetings/${encodeURIComponent(m.id)}${date?`?date=${encodeURIComponent(date)}${sessionId?`&session=${encodeURIComponent(sessionId)}`:''}`:''}`) }}
-            onCancel={() => { setAdding(false); setAddingMeetingTypeId(undefined) }}
+            onDone={(m,sessionId,date) => { closeAdding(); nav(`/meetings/${encodeURIComponent(m.id)}${date?`?date=${encodeURIComponent(date)}${sessionId?`&session=${encodeURIComponent(sessionId)}`:''}`:''}`) }}
+            onCancel={closeAdding}
           />
         </Modal>
       )}
@@ -154,37 +156,69 @@ export function MeetingForm({
   )
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [createdMeeting, setCreatedMeeting] = useState<Meeting | null>(null)
+  const [createdMeeting, setCreatedMeeting] = useState<{meeting: Meeting; date: string} | null>(null)
+  const [duplicate, setDuplicate] = useState<{id: string; date?: string} | null>(null)
+  const submitting = useRef(false)
 
   const toggle = (id: string) => setIds(cur => (cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]))
 
   const submit = async () => {
+    if (submitting.current) return
+    setDuplicate(null)
     if (!title.trim()) { setErr('A meeting needs a title.'); return }
     if (!ids.length) { setErr('Invite at least one person.'); return }
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) { setErr('Choose a start time.'); return }
-    setBusy(true); setErr(null)
-    try {
-      const m = createdMeeting || await saveMeeting({
-          id: meeting?.id,
-          companyId: meeting ? undefined : selectedTeamId,
-          meetingTypeId:meetingTypeId || undefined,
-          title: title.trim(),
-          attendeeIds: ids,
-          recurrence: { freq, start, startTime, until },
-          rev: meeting?.rev,
+
+    async function saveAndOpen() {
+      const date = createdMeeting?.date || (startImmediately ? todayIso() : start)
+      const m = createdMeeting?.meeting || await saveMeeting({
+        id: meeting?.id,
+        companyId: meeting ? undefined : selectedTeamId,
+        meetingTypeId: meetingTypeId || undefined,
+        title: title.trim(),
+        attendeeIds: ids,
+        recurrence: { freq, start: date, startTime: startImmediately ? localTimeNow() : startTime, until },
+        rev: meeting?.rev,
+        ...(startImmediately ? { startNow: true } : {}),
+      })
+      if (startImmediately) {
+        if (!createdMeeting) setCreatedMeeting({ meeting: m, date })
+        const session = await liveSessionAction({
+          companyId: m.companyId, meetingId: m.id, date, command: 'start', meetingTypeId: meetingTypeId || undefined,
         })
-      if(startImmediately&&!createdMeeting)setCreatedMeeting(m)
-      if(startImmediately){
-        const session=await liveSessionAction({companyId:m.companyId,meetingId:m.id,date:start,command:'start',meetingTypeId:meetingTypeId || undefined})
-        onDone(m,session.id,start)
-      }else onDone(m)
-    } catch (e: any) { setErr(e.message) }
-    finally { setBusy(false) }
+        onDone(m, session.id, date)
+      } else onDone(m)
+    }
+
+    submitting.current = true
+    setBusy(true)
+    setErr(null)
+    try {
+      // Protect saves opened from multiple tabs in the same browser.
+      if (navigator.locks?.request) {
+        await navigator.locks.request(`tenk:meeting:${selectedTeamId}`, {ifAvailable: true}, async lock => {
+          if (!lock) throw new Error('A meeting is being saved in another tab. Try again when that save finishes.')
+          await saveAndOpen()
+        })
+      } else await saveAndOpen()
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'DUPLICATE_MEETING' && typeof error.current?.id === 'string') {
+        setDuplicate({ id: error.current.id, date: error.current.duplicateDate })
+      }
+      setErr((error as Error).message)
+    } finally {
+      submitting.current = false
+      setBusy(false)
+    }
   }
 
   return (
     <>
-      <ErrorBanner error={err} onDismiss={() => setErr(null)} />
+      <ErrorBanner error={err} onDismiss={() => {setErr(null);setDuplicate(null)}} />
+      {duplicate && <Link className="btn" onClick={onCancel}
+        to={`/meetings/${encodeURIComponent(duplicate.id)}${duplicate.date ? `?date=${encodeURIComponent(duplicate.date)}` : ''}`}>
+        Open existing meeting
+      </Link>}
       <div className="row2"><div className="field"><label htmlFor="schedule-team">Team</label><select id="schedule-team" aria-label="Meeting team" className="select" value={selectedTeamId} disabled={!!meeting||busy||!!createdMeeting} onChange={event=>{const id=event.target.value;setSelectedTeamId(id);setIds((teams?.[id] || (id===company.id?team:[])).map(person=>person.id));setMeetingTypeId('');setErr(null)}}>{companies.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select></div><div className="field"><label htmlFor="schedule-type">Meeting type</label><select id="schedule-type" aria-label="Scheduled meeting type" className="select" value={meetingTypeId} disabled={!types||busy||!!createdMeeting} onChange={event=>setMeetingTypeId(event.target.value)}>{meeting&&!meeting.meetingTypeId&&<option value="">Existing custom meeting</option>}{!types&&<option value="">Loading meeting types…</option>}{selectableTypes?.map(type=><option key={type.id} value={type.id}>{type.name}</option>)}</select></div></div>
       <div className="field"><label htmlFor="m-title">Title</label><input id="m-title" className="input" value={title} readOnly/><div className="field__hint">The title comes from the selected meeting type.</div></div>
       {!startImmediately&&<div className="field">

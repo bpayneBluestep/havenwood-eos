@@ -2,7 +2,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {act,cleanup,render,screen,within,waitFor,fireEvent} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type {Issue,Rock,Measurable} from '../api'
+import {ApiError,type Issue,type Rock,type Measurable} from '../api'
 const api=vi.hoisted(()=>({sendMeetingPresence:vi.fn(),markHeadlineRead:vi.fn(),saveMilestone:vi.fn(),getLiveMeetingDirectory:vi.fn(),getIssues:vi.fn(),saveIssue:vi.fn(),getRocks:vi.fn(),getRocksBoard:vi.fn(),saveScorecardSections:vi.fn(),getScorecard:vi.fn(),saveMeasurable:vi.fn(),setScore:vi.fn(),getLiveSessions:vi.fn(),liveSessionAction:vi.fn(),getHeadlineCascadeTeams:vi.fn(),getHeadlines:vi.fn(),saveHeadline:vi.fn(),cascadeHeadline:vi.fn(),getTodos:vi.fn(),getMy90:vi.fn(),saveMeeting:vi.fn(),getL10:vi.fn(),getMeetings:vi.fn(),getMeetingTypes:vi.fn(),organizationMeetingTemplates:vi.fn(),saveOrganizationMeetingTemplates:vi.fn(),adminMeetingTypes:vi.fn(),adminSaveMeetingTypes:vi.fn()}))
 const state=vi.hoisted(()=>({current:{} as any}))
 vi.mock('../api',async()=>({...await vi.importActual('../api'),...api}))
@@ -339,6 +339,34 @@ describe('track record and typed meeting scheduling',()=>{
  it('populates the team roster and derives the title from the selected type',async()=>{
   state.current.teams={source:people,second:[{id:'c',name:'Member C'}]};render(<MeetingForm onDone={()=>{}}/>);await waitFor(()=>expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Tactical'));expect((screen.getByLabelText('Title') as HTMLInputElement).readOnly).toBe(true);expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Tactical');expect(screen.getAllByRole('checkbox').every(input=>(input as HTMLInputElement).checked)).toBe(true)
   const user=userEvent.setup();await user.selectOptions(screen.getByLabelText('Scheduled meeting type'),'one-on-one');expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('One-on-one');await user.type(screen.getByLabelText('Start time'),'09:30');await user.click(screen.getByRole('button',{name:'Create meeting'}));await waitFor(()=>expect(api.saveMeeting).toHaveBeenCalledWith(expect.objectContaining({companyId:'source',meetingTypeId:'one-on-one',title:'One-on-one',attendeeIds:['a','b'],recurrence:expect.objectContaining({startTime:'09:30'})})))
+ })
+ it('offers the existing meeting when the server rejects a duplicate schedule',async()=>{
+  api.saveMeeting.mockRejectedValueOnce(new ApiError('A matching meeting already exists.',{
+   code:'DUPLICATE_MEETING',current:{id:'existing',duplicateDate:'2026-12-15'},
+  }))
+  const onDone=vi.fn()
+  render(<MemoryRouter><MeetingForm onDone={onDone}/></MemoryRouter>)
+  const button=await screen.findByRole('button',{name:'Create meeting'})
+  await waitFor(()=>expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Tactical'))
+  fireEvent.change(screen.getByLabelText('Start time'),{target:{value:'09:00'}})
+  fireEvent.click(button)
+  const link=await screen.findByRole('link',{name:'Open existing meeting'})
+  expect(link.getAttribute('href')).toBe('/meetings/existing?date=2026-12-15')
+  expect(api.saveMeeting).toHaveBeenCalledTimes(1)
+  expect(onDone).not.toHaveBeenCalled()
+ })
+ it('submits one private start and opens the occurrence returned by the server',async()=>{
+  api.saveMeeting.mockResolvedValueOnce({id:'existing',companyId:'source'})
+  api.liveSessionAction.mockResolvedValueOnce({id:'session-existing'})
+  const onDone=vi.fn()
+  render(<MemoryRouter><MeetingForm onDone={onDone} initialMeetingTypeId="one-on-one" startImmediately/></MemoryRouter>)
+  const button=await screen.findByRole('button',{name:'Start private meeting'})
+  await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false))
+  await act(async()=>{fireEvent.click(button);fireEvent.click(button)})
+  expect(api.saveMeeting).toHaveBeenCalledTimes(1)
+  expect(api.saveMeeting).toHaveBeenCalledWith(expect.objectContaining({startNow:true}))
+  expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({meetingId:'existing',command:'start'}))
+  expect(onDone).toHaveBeenCalledWith(expect.objectContaining({id:'existing'}),'session-existing',expect.any(String))
  })
  it('clears the previous team attendees when a different team is selected',async()=>{
   state.current.teams={source:people,second:[{id:'c',name:'Member C'}]};api.getMeetingTypes.mockImplementation(async(teamId)=>({rev:0,types:defaultMeetingTypes().map(type=>({...type,name:type.id==='l10'&&teamId==='second'?'Second team review':type.name}))}));render(<MeetingForm onDone={()=>{}}/>);await waitFor(()=>expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Tactical'));const user=userEvent.setup();await user.selectOptions(screen.getByLabelText('Meeting team'),'second');await waitFor(()=>expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Second team review'));expect(screen.queryByText('Owner A')).toBeNull();expect(screen.getAllByRole('checkbox')).toHaveLength(1);expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);await user.type(screen.getByLabelText('Start time'),'09:30');await user.click(screen.getByRole('button',{name:'Create meeting'}));await waitFor(()=>expect(api.saveMeeting).toHaveBeenCalledWith(expect.objectContaining({companyId:'second',title:'Second team review',attendeeIds:['c'],recurrence:expect.objectContaining({startTime:'09:30'})})))

@@ -784,7 +784,7 @@ export const archiveMeetingPersonReview = (fields: {
 }): Promise<MeetingPersonReview> => post('archiveMeetingPersonReview', fields)
 
 export const saveMeeting = (fields: {
-  id?: string; companyId?: string; meetingTypeId?:string; title: string; attendeeIds: string[]; recurrence: Recurrence; rev?: number
+  id?: string; companyId?: string; meetingTypeId?:string; title: string; attendeeIds: string[]; recurrence: Recurrence; rev?: number; startNow?: boolean
 }): Promise<Meeting> => post('saveMeeting', fields)
 
 export const setOccurrenceAttendees = (fields: {
