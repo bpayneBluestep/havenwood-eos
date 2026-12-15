@@ -33,12 +33,20 @@ export function avatarColor(seed: string): string {
   return AV_COLORS[h % AV_COLORS.length]
 }
 
+// A grid formats hundreds of values for both visible text and accessible labels.
+// Reuse the formatters, never the underlying scores.
+let dollars: Intl.NumberFormat | undefined
+let numbers: Intl.NumberFormat | undefined
+
 export function fmtValue(v: number | null | undefined, valueType = 'number'): string {
   if (v === null || v === undefined) return ''
-  if (valueType === 'currency') return v.toLocaleString('en-US', {style:'currency',currency:'USD',maximumFractionDigits:2})
-  if (valueType === 'percent') return v.toLocaleString('en-US', {maximumFractionDigits:10}) + '%'
   if (valueType === 'yesno') return v ? 'Yes' : 'No'
-  return v.toLocaleString('en-US', {maximumFractionDigits:10})
+  if (valueType === 'currency') {
+    dollars ??= new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', maximumFractionDigits:2})
+    return dollars.format(v)
+  }
+  numbers ??= new Intl.NumberFormat('en-US', {maximumFractionDigits:10})
+  return numbers.format(v) + (valueType === 'percent' ? '%' : '')
 }
 
 const OPS: Record<string, string> = { gte: '≥', gt: '>', lte: '≤', lt: '<', eq: '=', between: '', none: '' }

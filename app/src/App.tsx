@@ -11,19 +11,41 @@ import { Avatar,PersonName } from './lib/ui'
 import { logout } from './api'
 import LiveMeetingLink from './components/LiveMeetingLink'
 
-const My90 = lazy(() => import('./routes/My90'))
-const Scorecard = lazy(() => import('./routes/Scorecard'))
-const Rocks = lazy(() => import('./routes/Rocks'))
-const Issues = lazy(() => import('./routes/Issues'))
-const Todos = lazy(() => import('./routes/Todos'))
-const Headlines = lazy(() => import('./routes/Headlines'))
-const Meetings = lazy(() => import('./routes/Meetings'))
+// Fetch only static code. Page components still request fresh, authorized data.
+const pages = {
+  '/': () => import('./routes/My90'),
+  '/scorecard': () => import('./routes/Scorecard'),
+  '/rocks': () => import('./routes/Rocks'),
+  '/issues': () => import('./routes/Issues'),
+  '/todos': () => import('./routes/Todos'),
+  '/headlines': () => import('./routes/Headlines'),
+  '/meetings': () => import('./routes/Meetings'),
+  '/vision': () => import('./routes/Vision'),
+  '/directory': () => import('./routes/Directory'),
+  '/accountability': () => import('./routes/Accountability'),
+}
+
+function warmPage(path: string) {
+  if (!Object.prototype.hasOwnProperty.call(pages, path)) return
+  const connection = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection
+  if (connection?.saveData) return
+  // A failed speculative load must not interrupt the current screen.
+  void pages[path as keyof typeof pages]().catch(() => {})
+}
+
+const My90 = lazy(pages['/'])
+const Scorecard = lazy(pages['/scorecard'])
+const Rocks = lazy(pages['/rocks'])
+const Issues = lazy(pages['/issues'])
+const Todos = lazy(pages['/todos'])
+const Headlines = lazy(pages['/headlines'])
+const Meetings = lazy(pages['/meetings'])
 const Meeting = lazy(() => import('./routes/Meeting'))
 const MyNotifications = lazy(() => import('./routes/MyNotifications'))
 const MyProfile = lazy(() => import('./routes/MyProfile'))
-const Directory = lazy(() => import('./routes/Directory'))
-const Accountability = lazy(() => import('./routes/Accountability'))
-const Vision = lazy(() => import('./routes/Vision'))
+const Directory = lazy(pages['/directory'])
+const Accountability = lazy(pages['/accountability'])
+const Vision = lazy(pages['/vision'])
 const WorkDetail = lazy(() => import('./routes/WorkDetail'))
 const NotFound = lazy(() => import('./routes/NotFound'))
 const TeamArchive = lazy(() => import('./routes/TeamArchive'))
@@ -50,6 +72,8 @@ const MEETING: { to: string; label: string; icon: string; end?: boolean }[] = [
 ]
 
 export default function App() {
+  // Download the requested page while the server checks the session.
+  useEffect(() => warmPage(window.location.pathname), [])
   return (
     <AppProvider>
       <Shell />
@@ -90,7 +114,7 @@ function Shell() {
 
         <div className="nav__list">
           {NAV.map(n => (
-            <NavLink key={n.to} to={n.to} end={n.end}>
+            <NavLink key={n.to} to={n.to} onFocus={() => warmPage(n.to)} onPointerDown={() => warmPage(n.to)} end={n.end}>
               <span className="nav__ico" aria-hidden="true">{n.icon}</span>
               {n.label}
             </NavLink>
@@ -98,7 +122,7 @@ function Shell() {
 
           <div className="nav__section">Meeting</div>
           {MEETING.map(n => (
-            <NavLink key={n.to} to={n.to} onClick={n.to === '/meetings' ? openMeetingsLobby : undefined}>
+            <NavLink key={n.to} to={n.to} onFocus={() => warmPage(n.to)} onPointerDown={() => warmPage(n.to)} onClick={n.to === '/meetings' ? openMeetingsLobby : undefined}>
               <span className="nav__ico" aria-hidden="true">{n.icon}</span>
               {n.label}
             </NavLink>

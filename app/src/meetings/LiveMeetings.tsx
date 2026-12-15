@@ -5,11 +5,9 @@ import MeetingNotes from './MeetingNotes'
 import LiveSectionContext from './LiveSectionContext'
 import MeetingAttendees from './MeetingAttendees'
 import {createPortal} from 'react-dom'
-import L10 from '../routes/L10'
-import Issues from '../routes/Issues'
 import TangentFireworks from './TangentFireworks'
 import {Modal,PersonName} from '../lib/ui'
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import type {ReactNode} from 'react'
 import {getLiveSessions,liveSessionAction,getMeetingTypes,sendMeetingPresence} from '../api'
 import type {L10 as L10Data} from '../api'
@@ -24,6 +22,12 @@ import {reconcileSessions} from './sessionSnapshot'
 import michaelWave from './michael-wave.jpg'
 import michaelWink from './michael-wink.jpg'
 import './live.css'
+
+// Keep the agenda out of the lobby. Start downloading it during a team join.
+const loadAgenda = () => import('../routes/L10')
+const L10 = lazy(loadAgenda)
+const Issues = lazy(() => import('../routes/Issues'))
+
 function MeetingControlIcon({kind}:{kind:'pause'|'play'|'back'|'next'}) {
  return <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">{kind==='pause'?<><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></>:kind==='play'?<path d="M7 4v16l13-8z"/>:kind==='back'?<><rect x="4" y="4" width="3" height="16" rx="1"/><path d="M20 4v16L8 12z"/></>:<><path d="M4 4v16l12-8z"/><rect x="17" y="4" width="3" height="16" rx="1"/></>}</svg>
 }
@@ -48,6 +52,9 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  useVisiblePolling(readSessions,3000,liveMeetings)
  async function act(command:string,session?:LiveSessionView,extra:Record<string,unknown>={}){
   if(writing.current)return
+  if (!meetingId && (command === 'start' || command === 'join')) {
+    void loadAgenda().catch(() => {}) // The route boundary handles failures on render.
+  }
   let targetIndex:number|undefined
   if(command==='next'&&session)targetIndex=session.activeIndex+1
   else if(command==='select'&&typeof extra.index==='number')targetIndex=extra.index
@@ -163,11 +170,13 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  {session.supersededBy&&<p className="muted">This earlier session was superseded. Its recorded history is retained.</p>}
  {active?.prompt&&currentKind!=='notes'&&<p className="live-meeting__prompt">{active.prompt}</p>}
  {currentKind==='notes'&&!privateSectionContent&&<div className="card card__body"><h2>{currentLabel}</h2><p className="muted">{active?.prompt || 'Use this time for the discussion.'}</p></div>}
+ <Suspense fallback={<p role="status">Loading agenda…</p>}>
  {meetingId&&!session.teamContent?(privateSectionContent??<p className="muted">Review this meeting's {currentLabel.toLowerCase()} using the private follow-ups below.</p>):(!meetingId||session.teamContent)?<>
   <div hidden={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'}><L10 key={companyId+session.id} companyId={companyId} embedded seedSections onDataLoaded={onMeetingDataLoaded} pollActive={currentKind!=='ids'&&currentKind!=='vision'&&currentKind!=='notes'} section={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'segue':currentKind} sectionLabel={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'Segue':currentLabel} sectionNumber={reviewIndex+1}/></div>
   <div hidden={currentKind!=='ids'}>{teamMeetingData&&<Issues key={companyId+session.id} companyId={companyId} embedded headingLabel={currentLabel} initialRows={teamMeetingData.issues}/>}</div>
   <div hidden={currentKind!=='vision'}><L10 key={`vision:${companyId}`} companyId={companyId} embedded section="vision" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/></div>
  </>:currentKind==='rocks'?<L10 companyId={companyId} embedded section="rocks" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/>:currentKind==='vision'?<L10 companyId={companyId} embedded section="vision" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/>:null}
+ </Suspense>
  {meetingId && !session.teamContent && !renderPrivateSection && currentKind!=='rocks' && <p className="muted">Review this meeting's {currentLabel.toLowerCase()} using the private follow-ups below.</p>}
  {(currentKind==='conclude'||session.status==='ended')&&<section><h3>Participants</h3>{session.participants.map(person=><p key={person.userId}><PersonName name={person.name} id={person.userId}/> {person.rating===null?'· Not rated':`· ${person.rating}/10`}</p>)}</section>}
  </div></LiveSectionContext.Provider>

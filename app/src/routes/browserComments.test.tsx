@@ -293,8 +293,37 @@ describe('meeting lobby and type settings',()=>{
  it('disables starting another live meeting for a busy team',async()=>{
   state.current.liveMeetings=true;api.getLiveSessions.mockResolvedValue({serverNow:Date.now(),teamBusy:true,sessions:[]});render(<LiveMeetings companyId="source"/>);await screen.findByText(/already has a live meeting in progress/);expect((screen.getByRole('button',{name:'Start a meeting'}) as HTMLButtonElement).disabled).toBe(true);expect(api.liveSessionAction).not.toHaveBeenCalled()
  })
- it('keeps scheduled lists and all team review grids out of the lobby',async()=>{
-  state.current.liveMeetings=true;api.getLiveSessions.mockResolvedValue({serverNow:Date.now(),sessions:[]});render(<MemoryRouter><Meetings/></MemoryRouter>);await screen.findByRole('button',{name:'Start a meeting'});expect(screen.queryByText('Scheduled private meetings')).toBeNull();expect(screen.queryByText('Team scorecard and review lists')).toBeNull();expect(api.getL10).not.toHaveBeenCalled();await userEvent.setup().click(screen.getByRole('button',{name:'Scheduled meetings'}));expect(screen.getByRole('dialog',{name:'Scheduled private meetings'})).toBeTruthy()
+ it('loads the schedule only when opened and can retry a failed request',async()=>{
+  state.current.liveMeetings=true
+  api.getLiveSessions.mockResolvedValue({serverNow:Date.now(),sessions:[]})
+  api.getMeetings.mockRejectedValueOnce(new Error('Schedule unavailable'))
+  const user=userEvent.setup()
+  render(<MemoryRouter><Meetings/></MemoryRouter>)
+  await screen.findByRole('button',{name:'Start a meeting'})
+  expect(screen.queryByText('Scheduled private meetings')).toBeNull()
+  expect(screen.queryByText('Team scorecard and review lists')).toBeNull()
+  expect(api.getL10).not.toHaveBeenCalled()
+  expect(api.getMeetings).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button',{name:'Scheduled meetings'}))
+  const dialog=within(screen.getByRole('dialog',{name:'Scheduled private meetings'}))
+  expect(api.getMeetings).toHaveBeenCalledWith('source',false)
+  await user.click(await dialog.findByRole('button',{name:'Retry'}))
+  expect(await dialog.findByText('No meetings yet')).toBeTruthy()
+  expect(api.getMeetings).toHaveBeenCalledTimes(2)
+ })
+ it('keeps both Dashboard editors available after deferred loading',async()=>{
+  api.getMy90.mockResolvedValue({
+   todos:[{id:'t',companyId:'source',status:'open',title:'Call vendor',ownerId:'a',ownerName:'Owner A',dueDate:'2026-12-03'}],
+   rocks:[{...rock,companyId:'source'}],milestones:[],measurables:[]
+  })
+  const user=userEvent.setup()
+  render(<MemoryRouter><My90/></MemoryRouter>)
+  await user.click(await screen.findByText('Call vendor'))
+  const editor=await screen.findByRole('dialog',{name:'Edit action item'})
+  await user.click(within(editor).getByRole('button',{name:'Close'}))
+  await user.click(screen.getByText(rock.title))
+  expect(await screen.findByRole('dialog',{name:'Edit rock'})).toBeTruthy()
+  expect(api.getMy90).toHaveBeenCalledTimes(1)
  })
  it('renders a saved custom agenda order and sends the stored section index',async()=>{
   state.current.liveMeetings=true

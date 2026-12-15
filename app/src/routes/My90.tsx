@@ -1,23 +1,25 @@
 import {weekSundayLabel} from '../lib/periodLabels'
 import {rowEditor} from '../lib/rowEditor'
-import {TodoModal} from './Todos'
-import {RockModal} from './Rocks'
 import type {Todo,Rock} from '../api'
 import {useTableColumns} from '../components/TableColumns'
 import {useNameForSort} from '../lib/memberProfiles'
 import {compareDates,newestPeriods} from '../lib/listModel'
 import {rockStatus} from '../rocks/model'
 import {useToday} from '../lib/useToday'
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getMy90, toggleTodoCompletion, setRockStatus, saveMilestone } from '../api'
 import type { My90 as My90Data } from '../api'
 import { useApp } from '../state'
 import {
-  Avatar, PersonName, Empty, ErrorBanner, Loading, StatusPill,
+  Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, StatusPill,
   cellClass, cellMark, dueClass, fmtDate, fmtGoal, shortPeriod,
 } from '../lib/ui'
 import MilestoneDate from '../rocks/MilestoneDate'
+
+// Keep the editor dependencies off the Dashboard's first render.
+const TodoModal = lazy(async () => ({default: (await import('./Todos')).TodoModal}))
+const RockModal = lazy(async () => ({default: (await import('./Rocks')).RockModal}))
 
 /*
  * My 90 — the personal home page, and the only screen most people open daily.
@@ -218,8 +220,14 @@ export default function My90() {
           </div>
         </>
       )}
-      {editTodo&&editTodo.companyId&&<TodoModal initial={editTodo} companyId={editTodo.companyId} team={teams?.[editTodo.companyId]||team} defaultOwnerId={me.id} defaultOwnerName={me.name} onClose={()=>setEditTodo(null)} onSaved={()=>{setEditTodo(null);load()}}/>}
-      {editRock&&editRock.companyId&&<RockModal initial={editRock} companyId={editRock.companyId} team={teams?.[editRock.companyId]||team} defaultOwnerId={me.id} defaultOwnerName={me.name} onClose={()=>setEditRock(null)} onSaved={()=>{setEditRock(null);load()}}/>}
+      <Suspense fallback={
+        <Modal title="Opening editor" onClose={() => { setEditTodo(null); setEditRock(null) }}>
+          <Loading what="Loading editor" />
+        </Modal>
+      }>
+        {editTodo&&editTodo.companyId&&<TodoModal initial={editTodo} companyId={editTodo.companyId} team={teams?.[editTodo.companyId]||team} defaultOwnerId={me.id} defaultOwnerName={me.name} onClose={()=>setEditTodo(null)} onSaved={()=>{setEditTodo(null);load()}}/>}
+        {editRock&&editRock.companyId&&<RockModal initial={editRock} companyId={editRock.companyId} team={teams?.[editRock.companyId]||team} defaultOwnerId={me.id} defaultOwnerName={me.name} onClose={()=>setEditRock(null)} onSaved={()=>{setEditRock(null);load()}}/>}
+      </Suspense>
     </div>
   )
 }

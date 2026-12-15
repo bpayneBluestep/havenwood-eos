@@ -1,5 +1,5 @@
 import LiveMeetings from '../meetings/LiveMeetings'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { ApiError, getMeetings, saveMeeting, getMeetingTypes, liveSessionAction } from '../api'
 import type { Meeting, MeetingFreq, Person, Recurrence } from '../api'
@@ -14,8 +14,6 @@ import { Avatar, Empty, ErrorBanner, Loading, Modal, fmtDate, firstLast, todayIs
  */
 export default function Meetings() {
   const { company } = useApp()
-  const [rows, setRows] = useState<Meeting[] | null>(null)
-  const [err, setErr] = useState<string | null>(null)
   const [liveOpen,setLiveOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const [addingMeetingTypeId, setAddingMeetingTypeId] = useState<string | undefined>()
@@ -28,13 +26,6 @@ export default function Meetings() {
     : new URLSearchParams(location.search).get('session') || undefined
 
   const closeAdding = () => { setAdding(false); setAddingMeetingTypeId(undefined) }
-
-  const load = useCallback(() => {
-    setErr(null)
-    getMeetings(company.id, false).then(r => setRows(r.rows)).catch(e => setErr(e.message))
-  }, [company.id])
-
-  useEffect(() => { setRows(null); load() }, [load])
 
   return (
     <div className="page">
@@ -52,44 +43,8 @@ export default function Meetings() {
         </div>}
       </div>}
 
-      <ErrorBanner error={err} onDismiss={() => setErr(null)} />
-
       <LiveMeetings key={`${company.id}:${lobbyKey}`} companyId={company.id} onActiveChange={setLiveOpen} onPrivateMeetingTypeSelected={typeId=>{setAddingMeetingTypeId(typeId);setAdding(true)}} requestedSessionId={requestedSessionId}/>
-      {scheduledOpen && <Modal title="Scheduled private meetings" onClose={()=>setScheduledOpen(false)}>
-      {!rows ? (
-        <Loading what="Loading meetings" />
-      ) : rows.length === 0 ? (
-        <div className="card">
-          <Empty title="No meetings yet">
-            Start a 1:1 or a huddle. Its to-dos, issues and headlines stay with the people in it.
-          </Empty>
-        </div>
-      ) : (
-        <div className="card card__body--flush">
-          <div className="rows">
-            {rows.map(m => (
-              <div className={'rowitem' + (m.archivedAt ? ' rowitem--done' : '')} key={m.id}>
-                <div className="rowitem__main">
-                  <div className="rowitem__title">
-                    <Link to={`/meetings/${encodeURIComponent(m.id)}`}>{m.title}</Link>
-                    <span className="pill pill--muted">{freqLabel(m.recurrence)}</span>
-                  </div>
-                  <div className="rowitem__meta">
-                    <span>{m.attendees.map(a => firstLast({ name: a.name }) || 'Unknown').join(', ')}</span>
-                    {m.nextDate && <span>next {fmtDate(m.nextDate)}{m.recurrence.startTime ? ` · ${formatMeetingTime(m.recurrence.startTime)}` : ''}</span>}
-                    {m.archivedAt && <span>archived</span>}
-                  </div>
-                </div>
-                <div className="rowitem__end">
-                  {m.attendees.slice(0, 4).map(a => <Avatar key={a.id} name={a.name} id={a.id} sm />)}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      </Modal>}
+      {scheduledOpen && <ScheduledMeetings key={company.id} companyId={company.id} onClose={() => setScheduledOpen(false)} />}
 
       {adding && (
         <Modal title={addingMeetingTypeId?'Start private meeting':'New meeting'} onClose={closeAdding}>
@@ -268,5 +223,61 @@ export function MeetingForm({
         </button>
       </div>
     </>
+  )
+}
+
+
+function ScheduledMeetings({companyId, onClose}: {companyId: string; onClose: () => void}) {
+  const [rows, setRows] = useState<Meeting[] | null>(null)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    getMeetings(companyId, false)
+      .then(result => { if (active) setRows(result.rows) })
+      .catch(err => { if (active) setError(err.message || 'Could not load meetings.') })
+    return () => { active = false }
+  }, [companyId, retry])
+
+  return (
+    <Modal title="Scheduled private meetings" onClose={onClose}>
+      {error ? (
+        <div role="alert">
+          {error} <button className="btn" onClick={() => { setError(''); setRetry(n => n + 1) }}>Retry</button>
+        </div>
+      ) : !rows ? (
+        <Loading what="Loading meetings" />
+      ) : rows.length === 0 ? (
+        <div className="card">
+          <Empty title="No meetings yet">
+            Start a 1:1 or a huddle. Its to-dos, issues and headlines stay with the people in it.
+          </Empty>
+        </div>
+      ) : (
+        <div className="card card__body--flush">
+          <div className="rows">
+            {rows.map(m => (
+              <div className={'rowitem' + (m.archivedAt ? ' rowitem--done' : '')} key={m.id}>
+                <div className="rowitem__main">
+                  <div className="rowitem__title">
+                    <Link to={`/meetings/${encodeURIComponent(m.id)}`}>{m.title}</Link>
+                    <span className="pill pill--muted">{freqLabel(m.recurrence)}</span>
+                  </div>
+                  <div className="rowitem__meta">
+                    <span>{m.attendees.map(a => firstLast({ name: a.name }) || 'Unknown').join(', ')}</span>
+                    {m.nextDate && <span>next {fmtDate(m.nextDate)}{m.recurrence.startTime ? ` · ${formatMeetingTime(m.recurrence.startTime)}` : ''}</span>}
+                    {m.archivedAt && <span>archived</span>}
+                  </div>
+                </div>
+                <div className="rowitem__end">
+                  {m.attendees.slice(0, 4).map(a => <Avatar key={a.id} name={a.name} id={a.id} sm />)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </Modal>
   )
 }
