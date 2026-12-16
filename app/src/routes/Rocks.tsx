@@ -7,7 +7,8 @@ import {useToday} from '../lib/useToday'
 import type {MilestoneStatus} from '../rocks/model'
 import FollowupContext from '../meetings/FollowupContext'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getRocks, peekRocks, getRocksBoard, saveRock, setRockStatus, setRockRollUp, saveMilestone, addRockNote, carryForwardRocks } from '../api'
+import { Link } from 'react-router-dom'
+import { getRocks, peekRocks, getRocksBoard, saveRock, setRockStatus, setRockRollUp, saveMilestone, addRockNote, carryForwardRocks, archiveRock } from '../api'
 import type { Rock, Milestone, RockScope, RockScopeCounts } from '../api'
 import { useApp } from '../state'
 import {
@@ -41,6 +42,7 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
   const [editing, setEditing] = useState<Rock | 'new' | null>(null)
   const [dropFor, setDropFor] = useState<Rock | null>(null)
   const [noteFor, setNoteFor] = useState<Rock | null>(null)
+  const [archiveFor, setArchiveFor] = useState<Rock | null>(null)
   const [carry, setCarry] = useState<Rock[] | null>(null)
   const requestVersion=useRef(0)
   const sectionActive=useLiveSectionActive('rocks')
@@ -64,10 +66,12 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
   }, [targetCompanyId, view, scope])
 
   useEffect(() => { if(!embedded){const cached=view==='list'?peekRocks(targetCompanyId, undefined, false, scope):undefined;setRows(cached?.rows||null);setCounts(cached?.counts||null);setBoard(null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows,view,targetCompanyId,scope])
+  useEffect(() => { setArchiveFor(null) }, [targetCompanyId])
   useVisiblePolling(load,10000,embedded&&sectionActive,!initialRows)
 
   const quarter = company.periods.quarter
   const displayRows = rows?.map(rock => ({...rock, status: rockStatus(rock, today)}))
+  const archiveUrl = `/archive?team=${encodeURIComponent(targetCompanyId)}&type=rock`
 
   return (
     <div className={embedded?"meeting-rocks":"page"}>
@@ -124,6 +128,7 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
               Carry forward…
             </button>
           )}
+          {!embedded && <Link className="btn" to={archiveUrl}>Archived Rocks</Link>}
           <button className="btn btn--primary" onClick={() => setEditing('new')}>+ Rock</button>
         </div>
       </div>
@@ -143,7 +148,7 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
           <div className="rock-owner-groups">
             {groupRocks(displayRows || [],team).map(group=><details className="card rock-owner-group" open key={group.id}>
               <summary><span className="rock-group-toggle" aria-hidden="true"/><Avatar name={group.name} id={group.id}/><PersonName name={group.name} id={group.id}/><small>{group.rocks.length} rocks · {group.rocks.reduce((count,rock)=>count+rock.milestones.filter(item=>!item.done).length,0)} open milestones</small></summary>
-              <div className="rows">{group.rocks.length===0?<p className="card__body muted">No rocks assigned for this quarter.</p>:group.rocks.map(r=><RockRow key={r.id} rock={r} onChanged={load} onEdit={()=>setEditing(r)} onDrop={()=>setDropFor(r)} onNote={()=>setNoteFor(r)} onError={setErr}/>)}</div>
+              <div className="rows">{group.rocks.length===0?<p className="card__body muted">No rocks assigned for this quarter.</p>:group.rocks.map(r=><RockRow key={r.id} rock={r} onChanged={load} onEdit={()=>setEditing(r)} onDrop={()=>setDropFor(r)} onNote={()=>setNoteFor(r)} onArchive={()=>setArchiveFor(r)} onError={setErr}/>)}</div>
             </details>)}
           </div>
         )
@@ -168,6 +173,9 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
                       <StatusPill status={rockStatus(r, plusDaysIso(0))} />
                       {r.foreign && r.companyName && <span className="pill pill--muted">{r.companyName}</span>}
                       {r.companyRock && <span className="pill pill--muted">company</span>}
+                      {r.canArchive && !r.readOnly && <RowMenu label={`Actions for ${r.title}`}>
+                        {close => <button onClick={() => { close(); setArchiveFor(r) }}>Archive Rock</button>}
+                      </RowMenu>}
                     </div>
                   </div>
                 ))}
@@ -201,6 +209,17 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
         <NoteModal rock={noteFor} onClose={() => setNoteFor(null)} onSaved={() => { setNoteFor(null); load() }} />
       )}
 
+      {archiveFor && (
+        <ArchiveRockModal
+          rock={archiveFor}
+          onClose={() => setArchiveFor(null)}
+          onArchived={() => {
+            setArchiveFor(null)
+            void load()
+          }}
+        />
+      )}
+
       {carry && (
         <CarryModal
           rocks={carry}
@@ -213,14 +232,58 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
   )
 }
 
+function ArchiveRockModal({ rock, onClose, onArchived }: {
+  rock: Rock
+  onClose: () => void
+  onArchived: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const mounted = useRef(false)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  async function archive() {
+    if (busy || !rock.companyId) return
+    setBusy(true)
+    setError('')
+    try {
+      await archiveRock(rock.companyId, rock.id, rock.rev)
+      if (mounted.current) onArchived()
+    } catch (error) {
+      if (!mounted.current) return
+      setError(error instanceof Error ? error.message : 'Could not archive the Rock.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="Archive Rock" onClose={() => { if (!busy) onClose() }} footer={
+      <>
+        <button className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+        <button className="btn btn--primary" disabled={busy} onClick={() => void archive()}>
+          {busy ? 'Archiving…' : 'Archive Rock'}
+        </button>
+      </>
+    }>
+      <p>Move <strong>{rock.title}</strong> to the team archive. The archive keeps its details and milestones.</p>
+      {error && <p className="overdue" role="alert">{error}</p>}
+    </Modal>
+  )
+}
+
 function RockRow({
-  rock, onChanged, onEdit, onDrop, onNote, onError,
+  rock, onChanged, onEdit, onDrop, onNote, onArchive, onError,
 }: {
   rock: Rock
   onChanged: () => void
   onEdit: () => void
   onDrop: () => void
   onNote: () => void
+  onArchive: () => void
   onError: (m: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -342,6 +405,7 @@ function RockRow({
                 </button>
                 <hr />
                 <button onClick={() => { close(); onDrop() }}>Drop to Issues</button>
+                {rock.canArchive && <button onClick={() => { close(); onArchive() }}>Archive Rock</button>}
               </>
             )}
           </RowMenu>}

@@ -61,6 +61,23 @@ it('refetches after the reuse window and after a write', async () => {
   await expect(get('rocks', {companyId: 'team'})).resolves.toEqual({rows: [3]})
 })
 
+it.each(['saveRock', 'archiveRock'])('does not reuse a read started before %s', async action => {
+  const fetchMock = vi.mocked(fetch)
+  let release: (value: Response) => void = () => {}
+  fetchMock.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+  const params = {companyId: 'team'}
+  const before = get('rocks', params)
+
+  fetchMock.mockResolvedValueOnce(jsonResponse({id: 'r1'}))
+  await post(action, {companyId: 'team', id: 'r1'})
+  release(jsonResponse({rows: ['before write']}))
+  await before
+
+  expect(peekRead('rocks', params)).toBeUndefined()
+  fetchMock.mockResolvedValueOnce(jsonResponse({rows: ['after write']}))
+  await expect(get('rocks', params)).resolves.toEqual({rows: ['after write']})
+})
+
 it('keeps cached reads across a live-session presence write', async () => {
   const fetchMock = vi.mocked(fetch)
   fetchMock.mockResolvedValueOnce(jsonResponse({rows: ['rock']}))

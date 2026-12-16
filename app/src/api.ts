@@ -135,12 +135,15 @@ export async function get(action: string, params: ReadParams = {}): Promise<any>
   if (hit && hit.data !== undefined && Date.now() - hit.at < READ_REUSE_MS) return hit.data
 
   const inflight = fetchRead(action, params).then(data => {
-    readCache.set(key, { at: Date.now(), data })
+    if (readCache.get(key)?.inflight === inflight) {
+      readCache.set(key, { at: Date.now(), data })
+    }
     return data
   }, error => {
-    const previous = readCache.get(key)
-    if (previous?.data !== undefined) readCache.set(key, { at: previous.at, data: previous.data })
-    else readCache.delete(key)
+    if (readCache.get(key)?.inflight === inflight) {
+      if (hit?.data !== undefined) readCache.set(key, { at: hit.at, data: hit.data })
+      else readCache.delete(key)
+    }
     throw error
   })
   readCache.set(key, { at: hit?.at || 0, data: hit?.data, inflight })
@@ -373,6 +376,7 @@ export interface Rock {
   teamKind?: 'company' | 'custom'
   /** Rolled up from a custom team you aren't on: shown, never editable here. */
   readOnly?: boolean
+  canArchive?: boolean
 }
 
 export interface Origin { kind: string; id: string; label: string }
@@ -561,6 +565,9 @@ export const setRockRollUp = (id: string, rollUp: boolean, rev: number): Promise
   post('setRockRollUp', { id, rollUp, rev })
 
 export const saveRock = (fields: SaveRockFields): Promise<Rock> => post('saveRock', fields)
+
+export const archiveRock = (companyId: string, id: string, rev: number): Promise<Rock> =>
+  post('archiveRock', { companyId, id, rev })
 
 export const setRockStatus = (id: string, status: string, rev: number): Promise<Rock> =>
   post('setRockStatus', { id, status, rev })
