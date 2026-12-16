@@ -15,6 +15,7 @@ import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 import {reconcileRows} from '../lib/reconcileRows'
 import {VoiceDictationInput, VoiceDictationTextarea} from '../components/VoiceDictation'
+import TeamHeadHeartHands from '../meetings/TeamHeadHeartHands'
 
 function headlineLinkLabel(headline:Headline) {
   const label=headline.sourceLabel?.trim()
@@ -98,6 +99,8 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
       </div>
 
       <ErrorBanner error={err} onDismiss={() => setErr(null)} />
+
+      {!embedded&&<TeamHeadHeartHands companyId={targetCompanyId}/>}
 
       <section className="card permanent-headlines" aria-label="Permanent headlines">
         <div className="card__head headline-ribbon"><h2>Permanent headlines</h2><label className="sort-control">Sort permanent headlines<select className="select" value={permanentSort} onChange={event=>setPermanentSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="author">Author A–Z</option><option value="author-desc">Author Z–A</option></select></label><button className="btn btn--sm" onClick={()=>{setPermanentNew(true);setAdding(true)}}>+ Permanent headline</button></div>
