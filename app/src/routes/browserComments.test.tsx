@@ -89,7 +89,29 @@ describe('Rock browser comments',()=>{
   expect(api.archiveRock).not.toHaveBeenCalled()
   await user.click(within(dialog).getByRole('button',{name:'Archive Rock'}))
   await waitFor(()=>expect(api.archiveRock).toHaveBeenCalledWith('source','rock',1))
-  await screen.findByText('No rocks for 2026-Q4 yet')
+  await screen.findByText('No unarchived Rocks')
+ })
+ it('shows Rocks from past and future quarters in both views using one read',async()=>{
+  api.getRocks.mockResolvedValueOnce({
+   rows:[
+    {...rock,id:'past',title:'Past Rock',quarterKey:'2025-Q2'},
+    rock,
+    {...rock,id:'future',title:'Future Rock',quarterKey:'2027-Q3',displayQuarterKey:'2027-Q4'},
+    {...rock,id:'unscheduled',title:'Unscheduled Rock',quarterKey:''},
+   ],
+   counts:{companies:1},
+  })
+  const user=userEvent.setup()
+  render(<MemoryRouter><Rocks/></MemoryRouter>)
+  await screen.findByRole('button',{name:'Edit rock Future Rock'})
+  expect(screen.getByRole('button',{name:'Edit rock Past Rock'})).toBeTruthy()
+  expect(screen.getByText('2027-Q4')).toBeTruthy()
+  expect(api.getRocks).toHaveBeenCalledWith('source','*',false,'own')
+  await user.click(screen.getByRole('button',{name:'Planning board'}))
+  expect(within(screen.getByRole('heading',{name:'2027-Q4'}).closest('.card')!).getByText('Future Rock')).toBeTruthy()
+  expect(within(screen.getByRole('heading',{name:'No quarter'}).closest('.card')!).getByText('Unscheduled Rock')).toBeTruthy()
+  expect(api.getRocks).toHaveBeenCalledTimes(1)
+  expect(api.getRocksBoard).not.toHaveBeenCalled()
  })
  it('omits the archive action without server permission',async()=>{
   const user=userEvent.setup()
@@ -371,7 +393,19 @@ describe('Rocks agenda content',()=>{
   const review=await api.getL10();api.getL10.mockClear();api.getL10.mockResolvedValue({...review,rocks:[rock]})
   const sections=[{id:'rock-review',kind:'rocks',label:'Quarterly Rocks',minutes:5,spentMs:0},{id:'finish',kind:'conclude',label:'Conclusion',minutes:5,spentMs:0}]
   const session={id:'rocks-session',companyId:'meeting-team',meetingId:meetingId || '',date:'2026-11-12',meetingTypeId:'custom',title:'Example meeting',hostId:'a',hostName:'Owner A',status:'running',activeIndex:0,activeStartedAt:Date.now(),startedAt:Date.now(),endedAt:null,sections,rev:1,participants:[],joined:true,canControl:true,serverNow:Date.now()}
-  api.getLiveSessions.mockResolvedValue({serverNow:Date.now(),sessions:[session]});render(<LiveMeetings companyId="meeting-team" meetingId={meetingId} date={meetingId?'2026-11-12':undefined} renderPrivateSection={({kind,label})=>kind==='rocks'?<Rocks embedded companyId="meeting-team" headingLabel={label}/>:null}/>);await userEvent.setup().click(await screen.findByRole('button',{name:'Open meeting'}));await screen.findByText('Example Rock');expect(screen.getByRole('heading',{name:'Quarterly Rocks',level:2})).toBeTruthy();if(meetingId){await waitFor(()=>expect(api.getRocks.mock.calls.some(([id])=>id==='meeting-team')).toBe(true));expect(api.getL10).not.toHaveBeenCalled();expect(api.getHeadlines).not.toHaveBeenCalled();expect(api.getTodos).not.toHaveBeenCalled();expect(api.getScorecard).not.toHaveBeenCalled();expect(api.getIssues).not.toHaveBeenCalled()}else{expect(api.getL10).toHaveBeenCalledWith('meeting-team');expect(api.getHeadlines).not.toHaveBeenCalled();expect(api.getTodos).not.toHaveBeenCalled();expect(api.getScorecard).not.toHaveBeenCalled();expect(api.getIssues).not.toHaveBeenCalled();expect(api.getRocks).not.toHaveBeenCalled()}
+  api.getLiveSessions.mockResolvedValue({serverNow:Date.now(),sessions:[session]})
+  render(<LiveMeetings companyId="meeting-team" meetingId={meetingId} date={meetingId?'2026-11-12':undefined}
+   renderPrivateSection={({kind,label})=>kind==='rocks'?<Rocks embedded companyId="meeting-team" headingLabel={label}/>:null}/>)
+  await userEvent.setup().click(await screen.findByRole('button',{name:'Open meeting'}))
+  await screen.findByText('Example Rock')
+  expect(screen.getByRole('heading',{name:'Quarterly Rocks',level:2})).toBeTruthy()
+  expect(api.getRocks).toHaveBeenCalledWith('meeting-team','*',false,'own')
+  if(meetingId)expect(api.getL10).not.toHaveBeenCalled()
+  else expect(api.getL10).toHaveBeenCalledWith('meeting-team')
+  expect(api.getHeadlines).not.toHaveBeenCalled()
+  expect(api.getTodos).not.toHaveBeenCalled()
+  expect(api.getScorecard).not.toHaveBeenCalled()
+  expect(api.getIssues).not.toHaveBeenCalled()
  })
 })
 

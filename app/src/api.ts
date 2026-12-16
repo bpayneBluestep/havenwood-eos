@@ -547,6 +547,8 @@ export type RockScope = 'own' | 'rolled' | 'all'
 
 export interface RockScopeCounts { own: number; rolled: number; all: number; companies: number }
 
+export const ALL_ROCK_QUARTERS = '*'
+
 export const getRocks = (
   companyId: string, quarterKey?: string, includeArchived = false, scope: RockScope = 'own',
 ): Promise<{ quarterKey: string; scope: RockScope; rows: Rock[]; counts: RockScopeCounts }> =>
@@ -960,7 +962,7 @@ export function prefetchRouteReads(path: string, companyId: string): void {
   const run = (request: Promise<unknown>) => { void request.catch(() => {}) }
   if (path === '/') run(getMy90())
   else if (path.startsWith('/scorecard')) run(getScorecard(companyId))
-  else if (path.startsWith('/rocks')) run(getRocks(companyId))
+  else if (path.startsWith('/rocks')) run(getRocks(companyId, ALL_ROCK_QUARTERS))
   else if (path.startsWith('/issues')) run(getIssues(companyId, 'short', 'open'))
   else if (path.startsWith('/todos')) run(getTodos(companyId, false, 'open', '3m'))
   else if (path.startsWith('/headlines')) run(getHeadlines(companyId, false))

@@ -1,0 +1,1 @@
+import{r as t}from"./index-DVDW8TPR.js";const n=t.createContext(null);function c(e){const o=t.useContext(n);return o===null||o.section===e}function i(){return t.useContext(n)}function r(){var e;return((e=t.useContext(n))==null?void 0:e.preloadInactive)||!1}export{n as L,c as a,r as b,i as u};

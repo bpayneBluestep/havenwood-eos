@@ -6,9 +6,9 @@ import MilestoneDate from '../rocks/MilestoneDate'
 import {useToday} from '../lib/useToday'
 import type {MilestoneStatus} from '../rocks/model'
 import FollowupContext from '../meetings/FollowupContext'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getRocks, peekRocks, getRocksBoard, saveRock, setRockStatus, setRockRollUp, saveMilestone, addRockNote, carryForwardRocks, archiveRock } from '../api'
+import { ALL_ROCK_QUARTERS, getRocks, peekRocks, saveRock, setRockStatus, setRockRollUp, saveMilestone, addRockNote, carryForwardRocks, archiveRock } from '../api'
 import type { Rock, Milestone, RockScope, RockScopeCounts } from '../api'
 import { useApp } from '../state'
 import {
@@ -17,7 +17,7 @@ import {
 } from '../lib/ui'
 import { DropToIssueModal } from '../components/DropToIssue'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
-import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
+import {useLiveSectionActive} from '../meetings/LiveSectionContext'
 import {reconcileRows} from '../lib/reconcileRows'
 import AssignedTeamsField from '../components/AssignedTeamsField'
 import {VoiceDictationInput, VoiceDictationTextarea} from '../components/VoiceDictation'
@@ -27,7 +27,7 @@ import {VoiceDictationInput, VoiceDictationTextarea} from '../components/VoiceDi
  * Status follows milestone completion and overdue dates. Rocks without
  * milestones retain their owner's status.
  */
-export default function Rocks({embedded=false,companyId,initialRows,headingLabel}:{embedded?:boolean;companyId?:string;initialRows?:Rock[];headingLabel?:string}) {
+export default function Rocks({embedded=false,companyId,headingLabel}:{embedded?:boolean;companyId?:string;headingLabel?:string}) {
   const { company:activeCompany,companies, team:currentTeam, teams, me } = useApp()
   const targetCompanyId=companyId||activeCompany.id
   const company=companies.find(item=>item.id===targetCompanyId)||activeCompany
@@ -36,8 +36,7 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
   const [view, setView] = useState<'list' | 'board'>('list')
   const [scope, setScope] = useState<RockScope>('own')
   const [counts, setCounts] = useState<RockScopeCounts | null>(null)
-  const [rows, setRows] = useState<Rock[] | null>(()=>initialRows||(!embedded && peekRocks(targetCompanyId)?.rows)||null)
-  const [board, setBoard] = useState<{ columns: { quarterKey: string; rows: Rock[] }[] } | null>(null)
+  const [rows, setRows] = useState<Rock[] | null>(() => peekRocks(targetCompanyId, ALL_ROCK_QUARTERS)?.rows ?? null)
   const [err, setErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<Rock | 'new' | null>(null)
   const [dropFor, setDropFor] = useState<Rock | null>(null)
@@ -46,31 +45,34 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
   const [carry, setCarry] = useState<Rock[] | null>(null)
   const requestVersion=useRef(0)
   const sectionActive=useLiveSectionActive('rocks')
-  const preloadInactive=useLiveSectionPreload()
-  const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
-
-  useEffect(()=>{if(embedded&&initialRows)setRows(previous=>reconcileRows(previous,initialRows))},[embedded,initialRows])
 
   const load = useCallback(async () => {
     const version=++requestVersion.current
     setErr(null)
     try {
-      if (view === 'list') {
-        const result=await getRocks(targetCompanyId, undefined, false, scope)
-        if(version===requestVersion.current){setRows(previous=>reconcileRows(previous,result.rows));setCounts(result.counts)}
-      } else {
-        const result=await getRocksBoard(targetCompanyId, undefined, scope)
-        if(version===requestVersion.current)setBoard(result)
+      const result = await getRocks(targetCompanyId, ALL_ROCK_QUARTERS, false, scope)
+      if (version === requestVersion.current) {
+        setRows(previous => reconcileRows(previous, result.rows))
+        setCounts(result.counts)
       }
     } catch(e) {if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
-  }, [targetCompanyId, view, scope])
+  }, [targetCompanyId, scope])
 
-  useEffect(() => { if(!embedded){const cached=view==='list'?peekRocks(targetCompanyId, undefined, false, scope):undefined;setRows(cached?.rows||null);setCounts(cached?.counts||null);setBoard(null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows,view,targetCompanyId,scope])
+  const visible = !embedded || sectionActive
+  useEffect(() => {
+    const cached = peekRocks(targetCompanyId, ALL_ROCK_QUARTERS, false, scope)
+    setRows(cached?.rows ?? null)
+    setCounts(cached?.counts ?? null)
+    if (visible) void load()
+    return () => { ++requestVersion.current }
+  }, [load, visible, targetCompanyId, scope])
   useEffect(() => { setArchiveFor(null) }, [targetCompanyId])
-  useVisiblePolling(load,10000,embedded&&sectionActive,!initialRows)
+  useVisiblePolling(load, 10000, embedded && sectionActive, false)
 
   const quarter = company.periods.quarter
-  const displayRows = rows?.map(rock => ({...rock, status: rockStatus(rock, today)}))
+  const displayRows = useMemo(() => rows?.map(rock => ({...rock, status: rockStatus(rock, today)})), [rows, today])
+  const boardColumns = useMemo(() => view === 'board' && displayRows ? rockBoardColumns(displayRows, quarter) : [], [view, displayRows, quarter])
+  const carryableRocks = displayRows?.filter(r => !r.foreign && r.quarterKey === quarter && r.status !== 'done') ?? []
   const archiveUrl = `/archive?team=${encodeURIComponent(targetCompanyId)}&type=rock`
 
   return (
@@ -81,10 +83,10 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
           {embedded&&headingLabel&&<h2>{headingLabel}</h2>}
           <div className="page__sub">
             {scope === 'own'
-              ? `3–7 priorities for ${quarter}, each with one accountable owner. Status follows milestone dates and completion.`
+              ? "Unarchived Rocks across all quarters. Status follows milestone dates and completion."
               : scope === 'rolled'
-                ? `${quarter} — this company's rocks, plus the ones raised up from the companies beneath it.`
-                : `${quarter} — every rock in every company you can see.`}
+                ? "Unarchived Rocks from this company and Rocks raised by companies beneath it."
+                : "Unarchived Rocks from every company you can see."}
           </div>
         </div>
         <div className="page__actions">
@@ -123,8 +125,8 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
             <button aria-pressed={view === 'board'} onClick={() => setView('board')}>Planning board</button>
           </div>
           {/* Carry-forward is a per-company act — never offer it for rolled-up rows. */}
-          {view === 'list' && rows && displayRows?.some(r => !r.foreign && r.status !== 'done') && (
-            <button className="btn" onClick={() => setCarry((displayRows || []).filter(r => !r.foreign && r.status !== 'done'))}>
+          {view === 'list' && carryableRocks.length > 0 && (
+            <button className="btn" onClick={() => setCarry(carryableRocks)}>
               Carry forward…
             </button>
           )}
@@ -139,7 +141,7 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
         !rows ? <Loading what="Loading rocks" /> :
         rows.length === 0 ? (
           <div className="card">
-            <Empty title={`No rocks for ${quarter} yet`}>
+            <Empty title="No unarchived Rocks">
               A Rock is a 90-day priority with a single owner. Keep it to 3–7 — that constraint is
               most of what makes them work.
             </Empty>
@@ -148,19 +150,19 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
           <div className="rock-owner-groups">
             {groupRocks(displayRows || [],team).map(group=><details className="card rock-owner-group" open key={group.id}>
               <summary><span className="rock-group-toggle" aria-hidden="true"/><Avatar name={group.name} id={group.id}/><PersonName name={group.name} id={group.id}/><small>{group.rocks.length} rocks · {group.rocks.reduce((count,rock)=>count+rock.milestones.filter(item=>!item.done).length,0)} open milestones</small></summary>
-              <div className="rows">{group.rocks.length===0?<p className="card__body muted">No rocks assigned for this quarter.</p>:group.rocks.map(r=><RockRow key={r.id} rock={r} onChanged={load} onEdit={()=>setEditing(r)} onDrop={()=>setDropFor(r)} onNote={()=>setNoteFor(r)} onArchive={()=>setArchiveFor(r)} onError={setErr}/>)}</div>
+              <div className="rows">{group.rocks.length===0?<p className="card__body muted">No unarchived Rocks assigned.</p>:group.rocks.map(r=><RockRow key={r.id} rock={r} onChanged={load} onEdit={()=>setEditing(r)} onDrop={()=>setDropFor(r)} onNote={()=>setNoteFor(r)} onArchive={()=>setArchiveFor(r)} onError={setErr}/>)}</div>
             </details>)}
           </div>
         )
-      ) : !board ? (
+      ) : !displayRows ? (
         <Loading what="Loading the board" />
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(232px, 1fr))', gap: 12 }}>
-          {board.columns.map((col, i) => (
+          {boardColumns.map(col => (
             <div className="card" key={col.quarterKey} style={{ marginTop: 0 }}>
               <div className="card__head">
-                <h3>{col.quarterKey}</h3>
-                {i === 0 && <span className="pill pill--muted">current</span>}
+                <h3>{col.quarterKey || 'No quarter'}</h3>
+                {col.quarterKey === quarter && <span className="pill pill--muted">current</span>}
                 <span className="card__end mono faint">{col.rows.length}</span>
               </div>
               <div className="card__body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -170,7 +172,7 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
                     <div style={{ fontWeight: 560, marginBottom: 4 }}>{r.title}</div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
                       <Avatar name={r.ownerName} id={r.ownerId} sm />
-                      <StatusPill status={rockStatus(r, plusDaysIso(0))} />
+                      <StatusPill status={r.status} />
                       {r.foreign && r.companyName && <span className="pill pill--muted">{r.companyName}</span>}
                       {r.companyRock && <span className="pill pill--muted">company</span>}
                       {r.canArchive && !r.readOnly && <RowMenu label={`Actions for ${r.title}`}>
@@ -378,6 +380,7 @@ function RockRow({
           </div>
           <div className="rowitem__meta">
             <PersonName name={rock.ownerName} id={rock.ownerId}/>
+            {(rock.displayQuarterKey || rock.quarterKey) && <span>{rock.displayQuarterKey || rock.quarterKey}</span>}
             {rock.dueDate && <span className={dueClass(rock.dueDate, rock.status === 'done')}>due {fmtDate(rock.dueDate)}</span>}
             {rock.milestones.length > 0 && (
               <span className="mono">{done}/{rock.milestones.length} milestones</span>
@@ -717,4 +720,22 @@ function nextQuarter(qk: string): string {
   let y = Number(m[1]), q = Number(m[2]) + 1
   if (q > 4) { q = 1; y++ }
   return `${y}-Q${q}`
+}
+
+function rockBoardColumns(rows: Rock[], currentQuarter: string) {
+  const byQuarter = new Map<string, Rock[]>()
+  let quarter = currentQuarter
+  for (let i = 0; i < 4; i++) {
+    if (quarter) byQuarter.set(quarter, [])
+    quarter = nextQuarter(quarter)
+  }
+  for (const rock of rows) {
+    const key = rock.displayQuarterKey || rock.quarterKey || ''
+    const column = byQuarter.get(key)
+    if (column) column.push(rock)
+    else byQuarter.set(key, [rock])
+  }
+  return [...byQuarter.keys()]
+    .sort((left, right) => left && right ? left.localeCompare(right) : left ? -1 : right ? 1 : 0)
+    .map(quarterKey => ({quarterKey, rows: byQuarter.get(quarterKey) ?? []}))
 }

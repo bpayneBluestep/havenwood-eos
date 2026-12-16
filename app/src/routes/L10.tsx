@@ -83,8 +83,8 @@ function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollAc
           </Section>
 
           {/* Rock review — each owner says On Track or Off Track. No discussion. */}
-          <Section n={3} item={data.agenda[2]} count={data.rocks.length}>
-            <Rocks embedded companyId={companyId||company.id} initialRows={seedSections?data.rocks:undefined}/>
+          <Section n={3} item={data.agenda[2]}>
+            <Rocks embedded companyId={companyId||company.id}/>
           </Section>
 
           {/* Headlines — unread only, so nothing is silently dropped. */}
