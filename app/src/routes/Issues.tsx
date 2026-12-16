@@ -5,7 +5,7 @@ import IssueTeamPicker from '../components/IssueTeamPicker'
 import {compareNames, compareDates, priorityLabel, priorityLabels} from '../lib/listModel'
 import FollowupContext from '../meetings/FollowupContext'
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react'
-import { getIssues, getMeetingOccurrence, saveIssue, rankIssues, solveIssue, archiveIssues } from '../api'
+import { getIssues, peekIssues, getMeetingOccurrence, saveIssue, rankIssues, solveIssue, archiveIssues } from '../api'
 import type { Issue } from '../api'
 import { useApp } from '../state'
 import {
@@ -39,7 +39,7 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows,meet
   const ownerName = (issue: Issue) => firstLast({name: issue.ownerName || nameOf(issue.ownerId)})
   const [term, setTerm] = useState<'short' | 'long'>('short')
   const [showSolved, setShowSolved] = useState(false)
-  const [rows, setRows] = useState<Issue[] | null>(()=>initialRows||null)
+  const [rows, setRows] = useState<Issue[] | null>(()=>initialRows||(!embedded && peekIssues(targetCompanyId, 'short', 'open')?.rows)||null)
   const [err, setErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<Issue | 'new' | null>(null)
   const [solving, setSolving] = useState<Issue | null>(null)
@@ -66,7 +66,7 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows,meet
   }, [targetCompanyId, term, showSolved, meetingScope?.meetingId, meetingScope?.occurrenceDate])
   const refresh = useCallback(() => {void load();if(meetingScope)onChange?.()},[load,meetingScope,onChange])
 
-  useEffect(() => { if(!embedded){setRows(null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows])
+  useEffect(() => { if(!embedded){setRows(meetingScope?null:(peekIssues(targetCompanyId, term, showSolved ? undefined : 'open')?.rows||null));void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows,meetingScope,targetCompanyId,term,showSolved])
   useVisiblePolling(load,10000,embedded&&sectionActive&&!inlineId&&!editing&&!solving&&!linkFor,!!meetingScope||!initialRows)
 
   const onDrop = async (targetId: string, sort:string, sectionRows:Issue[]) => {

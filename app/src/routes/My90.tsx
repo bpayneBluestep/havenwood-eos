@@ -8,7 +8,7 @@ import {rockStatus} from '../rocks/model'
 import {useToday} from '../lib/useToday'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getMy90, toggleTodoCompletion, setRockStatus, saveMilestone } from '../api'
+import { getMy90, peekMy90, toggleTodoCompletion, setRockStatus, saveMilestone } from '../api'
 import type { My90 as My90Data } from '../api'
 import { useApp } from '../state'
 import {
@@ -33,7 +33,7 @@ export default function My90() {
   const [expandedRocks,setExpandedRocks]=useState<Set<string>>(()=>new Set())
   const [busyMilestones,setBusyMilestones]=useState<Set<string>>(()=>new Set())
   const sortName=useNameForSort()
-  const [data, setData] = useState<My90Data | null>(null)
+  const [data, setData] = useState<My90Data | null>(() => peekMy90() || null)
   const [err, setErr] = useState<string | null>(null)
 
   const load = useCallback(() => {

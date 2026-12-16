@@ -8,7 +8,7 @@ import {BHAG} from './lib/brand'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AppProvider, useApp } from './state'
 import { Avatar,PersonName } from './lib/ui'
-import { logout } from './api'
+import { logout, prefetchRouteReads } from './api'
 import LiveMeetingLink from './components/LiveMeetingLink'
 
 // Fetch only static code. Page components still request fresh, authorized data.
@@ -25,12 +25,13 @@ const pages = {
   '/accountability': () => import('./routes/Accountability'),
 }
 
-function warmPage(path: string) {
+function warmPage(path: string, companyId?: string) {
   if (!Object.prototype.hasOwnProperty.call(pages, path)) return
   const connection = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection
   if (connection?.saveData) return
   // A failed speculative load must not interrupt the current screen.
   void pages[path as keyof typeof pages]().catch(() => {})
+  if (companyId) prefetchRouteReads(path, companyId)
 }
 
 const My90 = lazy(pages['/'])
@@ -88,6 +89,7 @@ function Shell() {
   const [theme,setTheme]=useState<Theme>(getPreferredTheme)
   useEffect(()=>applyTheme(theme),[theme])
   useEffect(()=>{const id=new URLSearchParams(loc.search).get('team');if(id&&companies.some(c=>c.id===id)&&id!==company.id)setCompanyId(id)},[loc.search,companies,company.id,setCompanyId])
+  useEffect(() => { prefetchRouteReads(loc.pathname, company.id) }, [loc.pathname, company.id])
 
   const title =
     [...NAV, ...MEETING].find(n => (n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to)))?.label ||
@@ -114,7 +116,7 @@ function Shell() {
 
         <div className="nav__list">
           {NAV.map(n => (
-            <NavLink key={n.to} to={n.to} onFocus={() => warmPage(n.to)} onPointerDown={() => warmPage(n.to)} end={n.end}>
+            <NavLink key={n.to} to={n.to} onFocus={() => warmPage(n.to, company.id)} onPointerDown={() => warmPage(n.to, company.id)} end={n.end}>
               <span className="nav__ico" aria-hidden="true">{n.icon}</span>
               {n.label}
             </NavLink>
@@ -122,7 +124,7 @@ function Shell() {
 
           <div className="nav__section">Meeting</div>
           {MEETING.map(n => (
-            <NavLink key={n.to} to={n.to} onFocus={() => warmPage(n.to)} onPointerDown={() => warmPage(n.to)} onClick={n.to === '/meetings' ? openMeetingsLobby : undefined}>
+            <NavLink key={n.to} to={n.to} onFocus={() => warmPage(n.to, company.id)} onPointerDown={() => warmPage(n.to, company.id)} onClick={n.to === '/meetings' ? openMeetingsLobby : undefined}>
               <span className="nav__ico" aria-hidden="true">{n.icon}</span>
               {n.label}
             </NavLink>

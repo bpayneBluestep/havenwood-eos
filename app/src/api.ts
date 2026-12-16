@@ -81,7 +81,36 @@ async function handle(res: Response): Promise<any> {
   return json.data
 }
 
-export async function get(action: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<any> {
+type ReadParams = Record<string, string | number | boolean | undefined>
+
+/*
+ * Reads stay network-fresh after a short reuse window. The window lets a
+ * startup prefetch and the page that mounts a moment later share one response
+ * instead of paying the endpoint twice. Polling intervals are longer than this
+ * window, and every successful write clears the cache so a save cannot be
+ * followed by a stale read.
+ */
+const READ_REUSE_MS = 2500
+const readCache = new Map<string, { at: number; data: unknown; inflight?: Promise<unknown> }>()
+
+function readKey(action: string, params: ReadParams = {}): string {
+  const clean: Record<string, string> = { action }
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') clean[k] = String(v)
+  }
+  return new URLSearchParams(clean).toString()
+}
+
+export function peekRead<T = any>(action: string, params: ReadParams = {}): T | undefined {
+  const hit = readCache.get(readKey(action, params))
+  return hit && 'data' in hit && hit.data !== undefined ? hit.data as T : undefined
+}
+
+export function clearReadCache(): void {
+  readCache.clear()
+}
+
+async function fetchRead(action: string, params: ReadParams): Promise<any> {
   const clean: Record<string, string> = { action }
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== '') clean[k] = String(v)
@@ -99,6 +128,25 @@ export async function get(action: string, params: Record<string, string | number
   return handle(res)
 }
 
+export async function get(action: string, params: ReadParams = {}): Promise<any> {
+  const key = readKey(action, params)
+  const hit = readCache.get(key)
+  if (hit?.inflight) return hit.inflight
+  if (hit && hit.data !== undefined && Date.now() - hit.at < READ_REUSE_MS) return hit.data
+
+  const inflight = fetchRead(action, params).then(data => {
+    readCache.set(key, { at: Date.now(), data })
+    return data
+  }, error => {
+    const previous = readCache.get(key)
+    if (previous?.data !== undefined) readCache.set(key, { at: previous.at, data: previous.data })
+    else readCache.delete(key)
+    throw error
+  })
+  readCache.set(key, { at: hit?.at || 0, data: hit?.data, inflight })
+  return inflight
+}
+
 export async function post(action: string, payload: Record<string, unknown> = {}): Promise<any> {
   let res: Response
   try {
@@ -111,8 +159,15 @@ export async function post(action: string, payload: Record<string, unknown> = {}
   } catch {
     throw new ApiError('Could not reach TenK. Check your connection.', { code: 'NETWORK' })
   }
-  return handle(res)
+  const data = await handle(res)
+  // Presence heartbeats and a few POST reads do not change list data. Other
+  // live-session commands still clear the cache because they can change meetings.
+  const presenceOnly = action === 'liveSessionAction' && payload.command === 'presence'
+  if (!presenceOnly && !READ_ONLY_POSTS.has(action)) clearReadCache()
+  return data
 }
+
+const READ_ONLY_POSTS = new Set(['toolBranding', 'peopleImportPreview', 'resolveModuleLink'])
 
 /** Send a short, normalized audio clip to BlueStep. Audio stays in the browser until this call. */
 export async function transcribeVoiceDictation(pcm16: ArrayBuffer, onPartial?: (text: string) => void): Promise<string> {
@@ -452,9 +507,12 @@ export interface My90 {
 export const bootstrap = (): Promise<Bootstrap> => get('bootstrap')
 
 export const getMy90 = (): Promise<My90> => get('my90')
+export const peekMy90 = (): My90 | undefined => peekRead<My90>('my90')
 
 export const getScorecard = (companyId: string, cadence = 'weekly', periods = 13): Promise<Scorecard> =>
   get('scorecard', { companyId, cadence, periods })
+export const peekScorecard = (companyId: string, cadence = 'weekly', periods = 13): Scorecard | undefined =>
+  peekRead<Scorecard>('scorecard', { companyId, cadence, periods })
 
 export const getMeetingScorecard = (meetingId:string, date:string, cadence='weekly', periods=13):Promise<Scorecard> =>
   get('meetingScorecard', { meetingId, date, cadence, periods })
@@ -489,6 +547,10 @@ export const getRocks = (
   companyId: string, quarterKey?: string, includeArchived = false, scope: RockScope = 'own',
 ): Promise<{ quarterKey: string; scope: RockScope; rows: Rock[]; counts: RockScopeCounts }> =>
   get('rocks', { companyId, quarterKey, includeArchived, scope })
+export const peekRocks = (
+  companyId: string, quarterKey?: string, includeArchived = false, scope: RockScope = 'own',
+): { quarterKey: string; scope: RockScope; rows: Rock[]; counts: RockScopeCounts } | undefined =>
+  peekRead('rocks', { companyId, quarterKey, includeArchived, scope })
 
 export const getRocksBoard = (
   companyId: string, quarterKey?: string, scope: RockScope = 'own',
@@ -513,6 +575,8 @@ export const carryForwardRocks = (rockIds: string[], toQuarter: string): Promise
 
 export const getIssues = (companyId: string, term?: string, status?: string): Promise<{ rows: Issue[] }> =>
   get('issues', { companyId, term, status })
+export const peekIssues = (companyId: string, term?: string, status?: string): { rows: Issue[] } | undefined =>
+  peekRead('issues', { companyId, term, status })
 
 export const saveIssue = (fields: Record<string, unknown>): Promise<Issue> => post('saveIssue', fields)
 
@@ -528,6 +592,8 @@ export const dropToIssue = (fields: { companyId: string; title: string; origin?:
 
 export const getTodos = (companyId: string, mine = false, status?: string, trackRecordRange:import('../../platform/todoTrackRecord').TrackRecordRange='3m',meetingReview=false): Promise<{ rows: Todo[]; trackRecord?:{asOf:string;rows:import('../../platform/todoTrackRecord').TrackRecordRow[]} }> =>
   get('todos', { companyId, mine, status, trackRecordRange,meetingReview })
+export const peekTodos = (companyId: string, mine = false, status?: string, trackRecordRange:import('../../platform/todoTrackRecord').TrackRecordRange='3m',meetingReview=false): { rows: Todo[]; trackRecord?:{asOf:string;rows:import('../../platform/todoTrackRecord').TrackRecordRow[]} } | undefined =>
+  peekRead('todos', { companyId, mine, status, trackRecordRange, meetingReview })
 
 export const saveTodo = (fields: SaveTodoFields): Promise<Todo> => post('saveTodo', fields)
 
@@ -609,6 +675,8 @@ export const createLinkedTodo = (fields: { issueId: string; companyId?: string; 
 
 export const getHeadlines = (companyId: string, unreadOnly = false): Promise<{ rows: Headline[] }> =>
   get('headlines', { companyId, unreadOnly })
+export const peekHeadlines = (companyId: string, unreadOnly = false): { rows: Headline[] } | undefined =>
+  peekRead('headlines', { companyId, unreadOnly })
 
 export const getHeadlineCascadeTeams=():Promise<{rows:{id:string;name:string}[]} >=>get('headlineCascadeTeams')
 export const cascadeHeadline=(id:string,targetTeamId:string):Promise<Headline>=>post('cascadeHeadline',{id,targetTeamId})
@@ -820,6 +888,7 @@ export type LoginResult =
   | { ok: false; twoFactor?: boolean; noAccess?: boolean; error?: string }
 
 export async function login(username: string, password: string): Promise<LoginResult> {
+  clearReadCache()
   let res: Response
   try {
     res = await fetch(LOGIN_URL, {
@@ -862,7 +931,32 @@ export function nativeLoginSubmit(username: string, password: string, dest: stri
 
 /** Ends the BlueStep session; the caller then shows the sign-in form again. */
 export async function logout(): Promise<void> {
+  clearReadCache()
   try { await fetch('/shared/login/logout.jsp', { credentials: 'include', cache: 'no-store' }) } catch { /* drop to the form anyway */ }
+}
+
+/** Start the reads the first screen will need, before React finishes mounting. */
+export function prefetchStartupReads(pathname = typeof location === 'undefined' ? '' : location.pathname): void {
+  void bootstrap().catch(() => {})
+  if (pathname === '/' || pathname === '') void getMy90().catch(() => {})
+  // A remembered team lets the current tool's read start beside bootstrap.
+  // The page still keys its own request to the team bootstrap actually selects.
+  try {
+    const companyId = localStorage.getItem('hw-eos-company') || ''
+    if (companyId) prefetchRouteReads(pathname, companyId)
+  } catch { /* private mode */ }
+}
+
+/** Warm the list a sidebar click is about to open. Failures stay silent. */
+export function prefetchRouteReads(path: string, companyId: string): void {
+  if (!companyId) return
+  const run = (request: Promise<unknown>) => { void request.catch(() => {}) }
+  if (path === '/') run(getMy90())
+  else if (path.startsWith('/scorecard')) run(getScorecard(companyId))
+  else if (path.startsWith('/rocks')) run(getRocks(companyId))
+  else if (path.startsWith('/issues')) run(getIssues(companyId, 'short', 'open'))
+  else if (path.startsWith('/todos')) run(getTodos(companyId, false, 'open', '3m'))
+  else if (path.startsWith('/headlines')) run(getHeadlines(companyId, false))
 }
 
 // Live meeting workflows require the paired endpoint update. Older endpoints

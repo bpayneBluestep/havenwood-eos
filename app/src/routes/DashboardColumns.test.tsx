@@ -2,7 +2,7 @@
 import {afterEach,it,expect,vi} from 'vitest'
 import {render,screen,fireEvent,within,cleanup} from '@testing-library/react'
 import {MemoryRouter} from 'react-router-dom'
-const api=vi.hoisted(()=>({getMy90:vi.fn(),setTodoStatus:vi.fn(),toggleTodoCompletion:vi.fn(),setRockStatus:vi.fn(),saveMilestone:vi.fn()}))
+const api=vi.hoisted(()=>({getMy90:vi.fn(),peekMy90:vi.fn(),setTodoStatus:vi.fn(),toggleTodoCompletion:vi.fn(),setRockStatus:vi.fn(),saveMilestone:vi.fn()}))
 vi.mock('../api',()=>api)
 vi.mock('../state',()=>({useApp:()=>({me:{id:'a',name:'Alex Example'},multiCompany:true,teams:{one:[{id:'a',name:'Alex Example'},{id:'b',name:'Zara Example'}]}})}))
 import My90 from './My90'

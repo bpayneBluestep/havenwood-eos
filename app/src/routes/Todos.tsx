@@ -4,7 +4,7 @@ import {useToday} from '../lib/useToday'
 import QuickCreateButtons from '../components/QuickCreateButtons'
 import FollowupContext from '../meetings/FollowupContext'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getTodos, saveTodo, toggleTodoCompletion } from '../api'
+import { getTodos, peekTodos, saveTodo, toggleTodoCompletion } from '../api'
 import type { Todo } from '../api'
 import { useApp } from '../state'
 import {
@@ -44,7 +44,7 @@ export default function Todos({embedded=false,companyId,initialRows}:{embedded?:
   const [trackRange,setTrackRange]=useState<import('../../../platform/todoTrackRecord').TrackRecordRange>('3m')
   const requestVersion=useRef(0)
   const [trackRecord,setTrackRecord]=useState<import('../../../platform/todoTrackRecord').TrackRecordRow[]|null>(null)
-  const [rows, setRows] = useState<Todo[] | null>(()=>actionItemsVisibleOnTeam(initialRows,targetCompanyId)?.filter(row=>row.status==='open')||null)
+  const [rows, setRows] = useState<Todo[] | null>(()=>actionItemsVisibleOnTeam(initialRows,targetCompanyId)?.filter(row=>row.status==='open')||(!embedded && peekTodos(targetCompanyId, false, 'open', '3m')?.rows)||null)
   const [err, setErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<Todo | 'new' | null>(null)
   const [dropFor, setDropFor] = useState<Todo | null>(null)
@@ -62,7 +62,7 @@ export default function Todos({embedded=false,companyId,initialRows}:{embedded?:
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
   }, [targetCompanyId, mine, showDone,trackRange,embedded])
 
-  useEffect(() => { if(!embedded){setRows(null);setTrackRecord(null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows])
+  useEffect(() => { if(!embedded){const cached=peekTodos(targetCompanyId, mine, showDone?undefined:'open', trackRange);setRows(cached?.rows||null);setTrackRecord(cached?.trackRecord?.rows||null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows,targetCompanyId,mine,showDone,trackRange])
   useVisiblePolling(load,10000,embedded&&sectionActive,!initialRows)
 
   const toggle = async (t: Todo) => {

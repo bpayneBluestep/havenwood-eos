@@ -2,7 +2,7 @@ import {weekSundayLabel} from '../lib/periodLabels'
 import {validateSourceUrl, assignedTeams, compareMeasurables, orderMeasurables, redPeriodLabel, greenPeriodLabel} from '../../../platform/scorecardModel'
 import {newestPeriods} from '../lib/listModel'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getMeetingScorecard, getMeetings, getScorecard, saveMeasurable, setScore, archiveMeasurable, saveScorecardSections } from '../api'
+import { getMeetingScorecard, getMeetings, getScorecard, peekScorecard, saveMeasurable, setScore, archiveMeasurable, saveScorecardSections } from '../api'
 import type { Measurable, Scorecard as SC, Cell, Meeting } from '../api'
 import { useApp } from '../state'
 import {
@@ -30,7 +30,7 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
   const company=companies.find(item=>item.id===targetCompanyId)||activeCompany
   const team=teams?.[targetCompanyId]||(targetCompanyId===activeCompany.id?currentTeam:[])
   const [cadence, setCadence] = useState('weekly')
-  const [sc, setSc] = useState<SC | null>(()=>initialData||null)
+  const [sc, setSc] = useState<SC | null>(()=>initialData||(!embedded && !meetingId && peekScorecard(targetCompanyId, 'weekly', 13))||null)
   const [err, setErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<Measurable | 'new' | null>(null)
   const [sectionsOpen, setSectionsOpen] = useState(false)
@@ -50,7 +50,7 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
       .catch(e => setErr(e.message))
   }, [targetCompanyId, cadence, meetingId, meetingDate])
 
-  useEffect(() => { if(!embedded){setSc(null);load()}else if(preloadAtMount&&!initialData)load() }, [load,embedded,preloadAtMount,initialData])
+  useEffect(() => { if(!embedded){setSc(meetingId?null:(peekScorecard(targetCompanyId, cadence, 13)||null));load()}else if(preloadAtMount&&!initialData)load() }, [load,embedded,preloadAtMount,initialData,meetingId,targetCompanyId,cadence])
   useVisiblePolling(load,10000,embedded&&sectionActive,!initialData)
 
   const periods = newestPeriods(sc?.periods || [])

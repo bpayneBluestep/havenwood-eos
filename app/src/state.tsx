@@ -1,6 +1,6 @@
 import { Component, createContext, lazy, Suspense, useContext, useCallback, useEffect, useMemo, useState } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
-import { bootstrap, ApiError } from './api'
+import { bootstrap, ApiError, clearReadCache } from './api'
 import type { Bootstrap, CompanyBrief, Me, Person } from './api'
 import { Login, NoAccess } from './Login'
 import {MemberProfilesContext} from './lib/memberProfiles'
@@ -72,7 +72,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem(LS_KEY, id) } catch { /* private mode */ }
   }, [])
 
-  const reload = useCallback(() => setNonce(n => n + 1), [])
+  const reload = useCallback(() => { clearReadCache(); setNonce(n => n + 1) }, [])
 
   /*
    * Which company to show, in order of preference:

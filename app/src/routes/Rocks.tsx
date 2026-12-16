@@ -7,7 +7,7 @@ import {useToday} from '../lib/useToday'
 import type {MilestoneStatus} from '../rocks/model'
 import FollowupContext from '../meetings/FollowupContext'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getRocks, getRocksBoard, saveRock, setRockStatus, setRockRollUp, saveMilestone, addRockNote, carryForwardRocks } from '../api'
+import { getRocks, peekRocks, getRocksBoard, saveRock, setRockStatus, setRockRollUp, saveMilestone, addRockNote, carryForwardRocks } from '../api'
 import type { Rock, Milestone, RockScope, RockScopeCounts } from '../api'
 import { useApp } from '../state'
 import {
@@ -35,7 +35,7 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
   const [view, setView] = useState<'list' | 'board'>('list')
   const [scope, setScope] = useState<RockScope>('own')
   const [counts, setCounts] = useState<RockScopeCounts | null>(null)
-  const [rows, setRows] = useState<Rock[] | null>(()=>initialRows||null)
+  const [rows, setRows] = useState<Rock[] | null>(()=>initialRows||(!embedded && peekRocks(targetCompanyId)?.rows)||null)
   const [board, setBoard] = useState<{ columns: { quarterKey: string; rows: Rock[] }[] } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<Rock | 'new' | null>(null)
@@ -63,7 +63,7 @@ export default function Rocks({embedded=false,companyId,initialRows,headingLabel
     } catch(e) {if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
   }, [targetCompanyId, view, scope])
 
-  useEffect(() => { if(!embedded){setRows(null);setBoard(null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows])
+  useEffect(() => { if(!embedded){const cached=view==='list'?peekRocks(targetCompanyId, undefined, false, scope):undefined;setRows(cached?.rows||null);setCounts(cached?.counts||null);setBoard(null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows,view,targetCompanyId,scope])
   useVisiblePolling(load,10000,embedded&&sectionActive,!initialRows)
 
   const quarter = company.periods.quarter

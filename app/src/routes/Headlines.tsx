@@ -3,7 +3,7 @@ import QuickCreateButtons from '../components/QuickCreateButtons'
 import {compareNames, compareDates} from '../lib/listModel'
 import FollowupContext from '../meetings/FollowupContext'
 import { Fragment, useCallback, useEffect, useState, useId, useRef } from 'react'
-import { getHeadlines, saveHeadline, getHeadlineCascadeTeams, cascadeHeadline, markHeadlineRead, reviewMeetingHeadline } from '../api'
+import { getHeadlines, peekHeadlines, saveHeadline, getHeadlineCascadeTeams, cascadeHeadline, markHeadlineRead, reviewMeetingHeadline } from '../api'
 import type { Headline } from '../api'
 import { useApp } from '../state'
 import { Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, OwnerPicker,fmtDate } from '../lib/ui'
@@ -32,7 +32,7 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
   const { company } = useApp()
   const targetCompanyId=companyId||company.id
   const [unreadOnly, setUnreadOnly] = useState(false)
-  const [rows, setRows] = useState<Headline[] | null>(()=>initialRows||null)
+  const [rows, setRows] = useState<Headline[] | null>(()=>initialRows||(!embedded && peekHeadlines(targetCompanyId, false)?.rows)||null)
   const [err, setErr] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [permanentNew,setPermanentNew]=useState(false)
@@ -72,7 +72,7 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
   }, [targetCompanyId, unreadOnly])
 
-  useEffect(() => { if(!embedded){setRows(null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows])
+  useEffect(() => { if(!embedded){setRows(peekHeadlines(targetCompanyId, unreadOnly)?.rows||null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows,targetCompanyId,unreadOnly])
   useVisiblePolling(load,10000,embedded&&sectionActive,!initialRows)
 
   const unread = rows ? rows.filter(r => !r.readDate) : []

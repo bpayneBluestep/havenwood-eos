@@ -4,8 +4,10 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import './styles.css'
 import {initializeTheme} from './lib/theme'
+import {prefetchStartupReads} from './api'
 
 initializeTheme()
+prefetchStartupReads()
 
 /*
  * This app has TWO bases and they are deliberately different. Do not collapse them.
