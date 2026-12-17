@@ -57,12 +57,20 @@ export default function Rocks({embedded=false,companyId,headingLabel}:{embedded?
     if (activeBoardScope.current !== boardScope) return
 
     // Ignore any list read started before the server confirmed the move.
+    // Keep the Rock in the quarter the user chose even when the source team's
+    // stored quarterKey differs (mapped Rocks / fiscal calendars).
     ++requestVersion.current
-    setRows(previous => previous?.map(row =>
-      row.id === saved.id && row.companyId === rock.companyId && row.rev <= saved.rev
-        ? {...row, quarterKey: saved.quarterKey, displayQuarterKey: saved.displayQuarterKey, rev: saved.rev}
-        : row
-    ) ?? null)
+    setRows(previous => previous?.map(row => {
+      if (row.id !== saved.id) return row
+      if (row.companyId && row.companyId !== rock.companyId) return row
+      if (row.rev > saved.rev) return row
+      return {
+        ...row,
+        quarterKey: saved.quarterKey,
+        displayQuarterKey: saved.displayQuarterKey ?? (quarter === saved.quarterKey ? undefined : quarter),
+        rev: saved.rev,
+      }
+    }) ?? null)
   }
 
 
@@ -536,6 +544,7 @@ export function RockModal({
   const [ownerId, setOwnerId] = useState(initial?.ownerId || defaultOwnerId || '')
   const [ownerName, setOwnerName] = useState(initial?.ownerName || defaultOwnerName || '')
   const [dueDate, setDueDate] = useState(initial?.dueDate || '')
+  const [quarterKey, setQuarterKey] = useState(initial?.displayQuarterKey || initial?.quarterKey || '')
   const [companyRock, setCompanyRock] = useState(!!initial?.companyRock)
   const [assignedTeamIds, setAssignedTeamIds] = useState<string[] | undefined>(initial?.assignedTeamIds ?? [companyId])
   const [busy, setBusy] = useState(false)
@@ -544,11 +553,16 @@ export function RockModal({
   const submit = async () => {
     if (!title.trim()) { setErr('A rock needs a title.'); return }
     if (!assignedTeamIds?.length) { setErr('Select at least one team where this Rock can display.'); return }
+    const quarter = quarterKey.trim().toUpperCase()
+    if (quarter && !/^[1-9]\d{3}-Q[1-4]$/.test(quarter)) {
+      setErr('Quarter must look like 2027-Q1.'); return
+    }
     setBusy(true); setErr(null)
     try {
       await saveRock({
         companyId, id: initial?.id, rev: initial?.rev,
         title: title.trim(), description, ownerId, ownerName, dueDate, companyRock, assignedTeamIds,
+        ...(quarter ? { quarterKey: quarter } : {}),
       })
       onSaved()
     } catch (e: any) {
@@ -588,7 +602,22 @@ export function RockModal({
         <div className="field">
           <label htmlFor="r-due">Due date</label>
           <input id="r-due" className="input" type="date" value={dueDate || ''} onChange={e => setDueDate(e.target.value)} />
-          <div className="field__hint">The quarter is worked out from this, and you can override it later.</div>
+          <div className="field__hint">Used when quarter is blank. Changing due date does not move a manually set quarter.</div>
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="r-quarter">Quarter</label>
+        <VoiceDictationInput
+          id="r-quarter"
+          className="input"
+          value={quarterKey}
+          onChange={e => setQuarterKey(e.target.value.toUpperCase())}
+          placeholder="2027-Q1"
+        />
+        <div className="field__hint">
+          {initial
+            ? 'Override the Planning board quarter without changing due date or milestones.'
+            : 'Optional. Leave blank to derive the quarter from the due date.'}
         </div>
       </div>
       <div className="field">

@@ -61,7 +61,7 @@ it('refetches after the reuse window and after a write', async () => {
   await expect(get('rocks', {companyId: 'team'})).resolves.toEqual({rows: [3]})
 })
 
-it.each(['saveRock', 'archiveRock'])('does not reuse a read started before %s', async action => {
+it.each(['saveRock', 'archiveRock', 'moveRockQuarter'])('does not reuse a read started before %s', async action => {
   const fetchMock = vi.mocked(fetch)
   let release: (value: Response) => void = () => {}
   fetchMock.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))

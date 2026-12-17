@@ -3,7 +3,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {act,cleanup,render,screen,within,waitFor,fireEvent} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {ApiError,type Issue,type Rock,type Measurable} from '../api'
-const api=vi.hoisted(()=>({sendMeetingPresence:vi.fn(),markHeadlineRead:vi.fn(),saveMilestone:vi.fn(),getLiveMeetingDirectory:vi.fn(),getIssues:vi.fn(),saveIssue:vi.fn(),getRocks:vi.fn(),getRocksBoard:vi.fn(),archiveRock:vi.fn(),moveRockQuarter:vi.fn(),saveScorecardSections:vi.fn(),getScorecard:vi.fn(),saveMeasurable:vi.fn(),setScore:vi.fn(),getLiveSessions:vi.fn(),liveSessionAction:vi.fn(),getHeadlineCascadeTeams:vi.fn(),getHeadlines:vi.fn(),saveHeadline:vi.fn(),cascadeHeadline:vi.fn(),getTodos:vi.fn(),getMy90:vi.fn(),saveMeeting:vi.fn(),getL10:vi.fn(),getMeetings:vi.fn(),getMeetingTypes:vi.fn(),organizationMeetingTemplates:vi.fn(),saveOrganizationMeetingTemplates:vi.fn(),adminMeetingTypes:vi.fn(),adminSaveMeetingTypes:vi.fn()}))
+const api=vi.hoisted(()=>({sendMeetingPresence:vi.fn(),markHeadlineRead:vi.fn(),saveMilestone:vi.fn(),getLiveMeetingDirectory:vi.fn(),getIssues:vi.fn(),saveIssue:vi.fn(),getRocks:vi.fn(),getRocksBoard:vi.fn(),archiveRock:vi.fn(),moveRockQuarter:vi.fn(),saveRock:vi.fn(),saveScorecardSections:vi.fn(),getScorecard:vi.fn(),saveMeasurable:vi.fn(),setScore:vi.fn(),getLiveSessions:vi.fn(),liveSessionAction:vi.fn(),getHeadlineCascadeTeams:vi.fn(),getHeadlines:vi.fn(),saveHeadline:vi.fn(),cascadeHeadline:vi.fn(),getTodos:vi.fn(),getMy90:vi.fn(),saveMeeting:vi.fn(),getL10:vi.fn(),getMeetings:vi.fn(),getMeetingTypes:vi.fn(),organizationMeetingTemplates:vi.fn(),saveOrganizationMeetingTemplates:vi.fn(),adminMeetingTypes:vi.fn(),adminSaveMeetingTypes:vi.fn()}))
 const state=vi.hoisted(()=>({current:{} as any}))
 vi.mock('../api',async()=>({...await vi.importActual('../api'),...api}))
 vi.mock('../state',()=>({useApp:()=>state.current}))
@@ -36,7 +36,7 @@ beforeEach(()=>{
  api.getRocks.mockResolvedValue({rows:[rock],counts:{companies:1}})
  api.getScorecard.mockResolvedValue({rows:[measurable,{...measurable,id:'measure2',title:'Second measure',group:'Finance'}],periods:['2026-11-09'],currentPeriod:'2026-11-09'})
  api.getL10.mockResolvedValue({agenda:['Segue','Scorecard','Rock review','Headlines','Action Items','Issues','Conclusion'].map(label=>({label,minutes:5})),scorecard:{rows:[],periods:[]},rocks:[],headlines:[],todos:{rows:[],completed:0,total:0,pct:null,target:.9},issues:[]});
- api.setScore.mockResolvedValue({});api.saveIssue.mockResolvedValue({});api.saveMeasurable.mockResolvedValue({});api.saveScorecardSections.mockResolvedValue({})
+ api.setScore.mockResolvedValue({});api.saveIssue.mockResolvedValue({});api.saveRock.mockResolvedValue({});api.saveMeasurable.mockResolvedValue({});api.saveScorecardSections.mockResolvedValue({})
 })
 afterEach(cleanup)
 describe('issue browser comments',()=>{
@@ -148,6 +148,42 @@ describe('Rock browser comments',()=>{
   await user.click(within(modal).getByRole('button',{name:'Move Rock'}))
   expect((await within(modal).findByRole('alert')).textContent).toContain('This Rock changed.')
   expect(within(origin).getByText(card.title)).toBeTruthy()
+ })
+ it('saves an edited Rock quarter from the modal without requiring a due-date change',async()=>{
+  const card={...rock,companyId:'source',dueDate:'2026-12-31',milestones:[{id:'milestone',title:'Example milestone',ownerId:'a',done:false,dueDate:'2099-01-01',completedAt:null}]}
+  api.getRocks.mockResolvedValue({rows:[card],counts:{companies:1}})
+  api.saveRock.mockResolvedValueOnce({...card,quarterKey:'2027-Q1',rev:2})
+  const user=userEvent.setup()
+  render(<MemoryRouter><Rocks/></MemoryRouter>)
+  await user.click(await screen.findByRole('button',{name:'Edit rock Example Rock'}))
+  const dialog=screen.getByRole('dialog',{name:'Edit rock'})
+  const quarter=within(dialog).getByLabelText('Quarter') as HTMLInputElement
+  expect(quarter.value).toBe('2026-Q4')
+  await user.clear(quarter)
+  await user.type(quarter,'2027-Q1')
+  await user.click(within(dialog).getByRole('button',{name:'Save'}))
+  await waitFor(()=>expect(api.saveRock).toHaveBeenCalledWith(expect.objectContaining({
+   id:'rock',
+   dueDate:'2026-12-31',
+   quarterKey:'2027-Q1',
+   rev:1,
+  })))
+ })
+ it('places a mapped Rock in the destination display quarter after a board move',async()=>{
+  const card={...rock,companyId:'source',quarterKey:'2026-Q3',displayQuarterKey:'2026-Q4'}
+  api.getRocks.mockResolvedValueOnce({rows:[card],counts:{companies:1}})
+  api.moveRockQuarter.mockResolvedValueOnce({id:card.id,quarterKey:'2026-Q4',displayQuarterKey:'2027-Q1',rev:2})
+  const user=userEvent.setup()
+  render(<MemoryRouter><Rocks/></MemoryRouter>)
+  await user.click(screen.getByRole('button',{name:'Planning board'}))
+  const title=await screen.findByText(card.title)
+  const source=title.closest('.planning-board__rock')!
+  const destination=screen.getByRole('region',{name:'2027-Q1'})
+  const dataTransfer={setData:vi.fn(),effectAllowed:'',dropEffect:''}
+  fireEvent.dragStart(source,{dataTransfer})
+  fireEvent.drop(destination,{dataTransfer})
+  await within(destination).findByText(card.title)
+  expect(within(screen.getByRole('region',{name:'2026-Q4'})).queryByText(card.title)).toBeNull()
  })
  it('archives a Rock only after confirmation and links to the selected team archive',async()=>{
   state.current.me=people[1]
