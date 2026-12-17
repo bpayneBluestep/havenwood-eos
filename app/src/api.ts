@@ -298,6 +298,7 @@ export interface Cell {
 }
 
 export interface Measurable {
+  tags?: import('../../platform/scorecardModel').MeasurableTag[]
   sourceUrl?: string
   assignedTeamIds?: string[]
   assignedMeetingIds?: string[]

@@ -2,6 +2,7 @@ import {weekSundayLabel} from '../lib/periodLabels'
 import {rowEditor} from '../lib/rowEditor'
 import type {Todo,Rock} from '../api'
 import {useTableColumns} from '../components/TableColumns'
+import MeasurableTags from '../components/MeasurableTags'
 import {useNameForSort} from '../lib/memberProfiles'
 import {compareDates,newestPeriods} from '../lib/listModel'
 import {rockStatus} from '../rocks/model'
@@ -197,6 +198,7 @@ export default function My90() {
                         <tr key={m.id}>
                           <th className="c-meas" scope="row">
                             <div className="dashboard-action-title" title={m.title}>{m.title}</div>
+                            <MeasurableTags tags={m.tags} />
                           </th>
                           <td className="dashboard-scorecard-team" title={m.companyName}>{m.companyName||'—'}</td>
                           <td className="dashboard-scorecard-goal">{fmtGoal(m.goal,m.valueType)}</td>

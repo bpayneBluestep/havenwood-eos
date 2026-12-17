@@ -1,3 +1,15 @@
+export const MEASURABLE_TAGS = [
+  { id: 'company', label: 'Company' },
+  { id: 'leading', label: 'Leading' },
+] as const
+
+export type MeasurableTag = typeof MEASURABLE_TAGS[number]['id']
+
+export function normalizeMeasurableTags(value: unknown): MeasurableTag[] {
+  if (!Array.isArray(value)) return []
+  return MEASURABLE_TAGS.map(tag => tag.id).filter(id => value.includes(id))
+}
+
 export function validateSourceUrl(value: string): string {
   const url = value.trim()
   if (url && !/^https?:\/\/[^\s/@?#]+(?:[/?#][^\s]*)?$/i.test(url)) throw new Error('Use an http:// or https:// source link without spaces or sign-in details.')

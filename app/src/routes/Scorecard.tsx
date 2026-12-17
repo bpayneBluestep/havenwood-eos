@@ -1,5 +1,5 @@
 import {weekSundayLabel} from '../lib/periodLabels'
-import {validateSourceUrl, assignedTeams, compareMeasurables, orderMeasurables, redPeriodLabel, greenPeriodLabel} from '../../../platform/scorecardModel'
+import {MEASURABLE_TAGS, type MeasurableTag, validateSourceUrl, assignedTeams, compareMeasurables, orderMeasurables, redPeriodLabel, greenPeriodLabel} from '../../../platform/scorecardModel'
 import {newestPeriods} from '../lib/listModel'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getMeetingScorecard, getMeetings, getScorecard, peekScorecard, saveMeasurable, setScore, archiveMeasurable, saveScorecardSections } from '../api'
@@ -10,6 +10,7 @@ import {
   cellClass, cellMark, fmtGoal, fmtValue, shortPeriod,
 } from '../lib/ui'
 import { DropToIssueModal } from '../components/DropToIssue'
+import MeasurableTags from '../components/MeasurableTags'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 import {reconcileRowsSnapshot} from '../lib/reconcileRows'
@@ -239,6 +240,7 @@ function Row({
             </RowMenu>}
           </span>
         </div>
+        <MeasurableTags tags={row.tags} />
       </th>
 
       {periods.map(period => row.cells.find(cell => cell.periodKey === period) || {periodKey: period, value: null, status: 'empty' as const, goal: row.goal, enteredBy: '', at: ''}).map(c => (
@@ -346,6 +348,7 @@ function MeasurableModal({
   const [meetingIds,setMeetingIds]=useState(()=>initial?.assignedMeetingIds|| (preselectedMeetingId?[preselectedMeetingId]:[]))
   const [privateMeetings,setPrivateMeetings]=useState<{meeting:Meeting;teamId:string}[]>([])
   const [title, setTitle] = useState(initial?.title || '')
+  const [tags, setTags] = useState<MeasurableTag[]>(initial?.tags ?? [])
   const [group, setGroup] = useState(initial?.group || '')
   const [ownerId, setOwnerId] = useState(initial?.ownerId || defaultOwnerId || '')
   const [ownerName, setOwnerName] = useState(initial?.ownerName || defaultOwnerName || '')
@@ -397,6 +400,7 @@ function MeasurableModal({
         id: initial?.id,
         rev: initial?.rev,
         title: title.trim(),
+        tags,
         group: group.trim(), ...(scorecardEditing ? {sourceUrl: validUrl, assignedTeamIds: teamIds, assignedMeetingIds:meetingIds} : {}),
         ownerId, ownerName,
         cadence: initial?.cadence || cadence,
@@ -444,6 +448,19 @@ function MeasurableModal({
                  placeholder="Residential, Clinical, Ops…" />
         </div>
       </div>
+      <fieldset className="field team-assignments measurable-tag-options">
+        <legend>Tags</legend>
+        {MEASURABLE_TAGS.map(tag => (
+          <label key={tag.id}>
+            <input type="checkbox" checked={tags.includes(tag.id)} disabled={busy}
+              onChange={event => {
+                const checked = event.target.checked
+                setTags(previous => checked ? [...previous, tag.id] : previous.filter(id => id !== tag.id))
+              }} />
+            {tag.label}
+          </label>
+        ))}
+      </fieldset>
       {scorecardEditing && <><div className="field"><label htmlFor="m-source">Source material link <span className="faint">(optional)</span></label><VoiceDictationInput id="m-source" className="input" type="url" placeholder="https://…" value={sourceUrl} onChange={event => setSourceUrl(event.target.value)}/><div className="field__hint">Link to the report, document, or spreadsheet used for this number.</div></div>
       <fieldset className="field team-assignments">
         <legend>Display in</legend>
