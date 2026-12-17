@@ -1,7 +1,7 @@
 import {rowEditor} from '../lib/rowEditor'
 import MilestoneEditor from '../rocks/MilestoneEditor'
 import MilestoneTasks from '../rocks/MilestoneTasks'
-import {groupRocks, nextRockQuarter, rockStatus} from '../rocks/model'
+import {groupRocks, nextRockQuarter, rockDueDateForQuarter, rockStatus} from '../rocks/model'
 import PlanningBoard from '../rocks/PlanningBoard'
 import MilestoneDate from '../rocks/MilestoneDate'
 import { MilestoneOwner, MilestoneOwnerSelect } from '../rocks/MilestoneOwner'
@@ -53,8 +53,36 @@ export default function Rocks({embedded=false,companyId,headingLabel}:{embedded?
 
   async function moveOnBoard(rock: Rock, quarter: string) {
     if (!rock.companyId || rock.readOnly) return
-    const saved = await moveRockQuarter(targetCompanyId, rock.companyId, rock.id, quarter, rock.rev)
+    const moved = await moveRockQuarter(targetCompanyId, rock.companyId, rock.id, quarter, rock.rev)
     if (activeBoardScope.current !== boardScope) return
+
+    // Board drag updates the due date to the destination quarter end on this
+    // team's fiscal calendar. moveRockQuarter alone preserves due date.
+    const dueDate = rockDueDateForQuarter(quarter, company.settings.fiscalYearStartMonth)
+    let saved = moved
+    let nextDue = rock.dueDate
+    if (dueDate && dueDate !== rock.dueDate) {
+      const updated = await saveRock({
+        companyId: rock.companyId,
+        id: rock.id,
+        rev: moved.rev,
+        title: rock.title,
+        description: rock.description,
+        ownerId: rock.ownerId,
+        ownerName: rock.ownerName,
+        dueDate,
+        companyRock: rock.companyRock,
+        assignedTeamIds: rock.assignedTeamIds,
+      })
+      if (activeBoardScope.current !== boardScope) return
+      saved = {
+        id: updated.id,
+        quarterKey: updated.quarterKey || moved.quarterKey,
+        displayQuarterKey: updated.displayQuarterKey ?? moved.displayQuarterKey,
+        rev: updated.rev,
+      }
+      nextDue = updated.dueDate
+    }
 
     // Ignore any list read started before the server confirmed the move.
     // Keep the Rock in the quarter the user chose even when the source team's
@@ -68,6 +96,7 @@ export default function Rocks({embedded=false,companyId,headingLabel}:{embedded?
         ...row,
         quarterKey: saved.quarterKey,
         displayQuarterKey: saved.displayQuarterKey ?? (quarter === saved.quarterKey ? undefined : quarter),
+        dueDate: nextDue,
         rev: saved.rev,
       }
     }) ?? null)

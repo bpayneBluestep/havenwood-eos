@@ -22,7 +22,7 @@ import Issues,{IssuePriority,IssueModal} from './Issues'
 import Rocks from './Rocks'
 import Scorecard,{SectionsModal} from './Scorecard'
 const people=[{id:'a',name:'Owner A'},{id:'b',name:'Owner B'}]
-const company={id:'source',name:'Source team',settings:{scorecardCadences:['weekly']},periods:{quarter:'2026-Q4'}}
+const company={id:'source',name:'Source team',settings:{scorecardCadences:['weekly'],fiscalYearStartMonth:1},periods:{quarter:'2026-Q4'}}
 const baseIssue:Issue={archivedAt:null,createdByName:'Owner A',rank:1,solution:null,solvedAt:null,id:'one',title:'Zulu issue',description:'Example issue description',ownerId:'b',priority:5,term:'short',status:'open',rev:4,createdDate:'2026-11-11',linkedTodoIds:[]}
 const rock:Rock={quarterKey:'2026-Q4',companyRock:false,dueDate:null,archivedAt:null,completedAt:null,rollUp:false,id:'rock',title:'Example Rock',ownerId:'a',ownerName:'Owner A',status:'on_track',rev:1,description:'Long Rock description',notes:[],milestones:[{id:'milestone',title:'Example milestone',ownerId:'a',done:false,dueDate:'2099-01-01',completedAt:null}]}
 const measurable:Measurable={active:true,archivedAt:null,displayOrder:999,escalate:false,id:'measure',title:'Example measurable',ownerId:'a',ownerName:'Owner A',rev:2,group:'Admissions',cadence:'weekly',goal:{op:'gte',target:1,target2:null},valueType:'number',cells:[],sourceTeamId:'source',assignedTeamIds:['source'],sourceUrl:'https://example.com/report'}
@@ -106,11 +106,12 @@ describe('Rock browser comments',()=>{
   expect(api.saveMilestone).toHaveBeenLastCalledWith('rock',expect.objectContaining({id:'new-milestone',ownerId:'b'}),2)
  })
  it('moves a Rock by dropping it on an empty quarter and shows it there after reloading',async()=>{
-  const card = {...rock,companyId:'source'}
-  const moved = {...card,quarterKey:'2027-Q1',rev:2}
+  const card = {...rock,companyId:'source',dueDate:'2026-12-15'}
+  const moved = {...card,quarterKey:'2027-Q1',dueDate:'2027-03-31',rev:3}
   api.getRocks.mockResolvedValueOnce({rows:[card],counts:{companies:1}})
     .mockResolvedValueOnce({rows:[moved],counts:{companies:1}})
   api.moveRockQuarter.mockResolvedValueOnce({id:card.id,quarterKey:moved.quarterKey,rev:2})
+  api.saveRock.mockResolvedValueOnce({...moved,rev:3})
   const user=userEvent.setup()
   const board=render(<MemoryRouter><Rocks/></MemoryRouter>)
   await user.click(screen.getByRole('button',{name:'Planning board'}))
@@ -123,6 +124,12 @@ describe('Rock browser comments',()=>{
   fireEvent.drop(destination,{dataTransfer})
   await within(destination).findByText(card.title)
   expect(api.moveRockQuarter).toHaveBeenCalledWith('source','source','rock','2027-Q1',1)
+  await waitFor(()=>expect(api.saveRock).toHaveBeenCalledWith(expect.objectContaining({
+   id:'rock',
+   rev:2,
+   dueDate:'2027-03-31',
+  })))
+  expect(within(destination).getByText('2027-03-31')).toBeTruthy()
   expect(within(screen.getByRole('region',{name:'2026-Q4'})).queryByText(card.title)).toBeNull()
   board.unmount()
 
@@ -170,9 +177,10 @@ describe('Rock browser comments',()=>{
   })))
  })
  it('places a mapped Rock in the destination display quarter after a board move',async()=>{
-  const card={...rock,companyId:'source',quarterKey:'2026-Q3',displayQuarterKey:'2026-Q4'}
+  const card={...rock,companyId:'source',quarterKey:'2026-Q3',displayQuarterKey:'2026-Q4',dueDate:'2026-09-30'}
   api.getRocks.mockResolvedValueOnce({rows:[card],counts:{companies:1}})
   api.moveRockQuarter.mockResolvedValueOnce({id:card.id,quarterKey:'2026-Q4',displayQuarterKey:'2027-Q1',rev:2})
+  api.saveRock.mockResolvedValueOnce({...card,quarterKey:'2026-Q4',displayQuarterKey:'2027-Q1',dueDate:'2027-03-31',rev:3})
   const user=userEvent.setup()
   render(<MemoryRouter><Rocks/></MemoryRouter>)
   await user.click(screen.getByRole('button',{name:'Planning board'}))
@@ -183,7 +191,31 @@ describe('Rock browser comments',()=>{
   fireEvent.dragStart(source,{dataTransfer})
   fireEvent.drop(destination,{dataTransfer})
   await within(destination).findByText(card.title)
+  await waitFor(()=>expect(api.saveRock).toHaveBeenCalledWith(expect.objectContaining({dueDate:'2027-03-31',rev:2})))
+  expect(within(destination).getByText('2027-03-31')).toBeTruthy()
   expect(within(screen.getByRole('region',{name:'2026-Q4'})).queryByText(card.title)).toBeNull()
+ })
+ it('sets the Rock due date to the destination quarter end when moved from the board menu',async()=>{
+  const card={...rock,companyId:'source',dueDate:'2026-11-01'}
+  api.getRocks.mockResolvedValueOnce({rows:[card],counts:{companies:1}})
+  api.moveRockQuarter.mockResolvedValueOnce({id:card.id,quarterKey:'2027-Q2',rev:2})
+  api.saveRock.mockResolvedValueOnce({...card,quarterKey:'2027-Q2',dueDate:'2027-06-30',rev:3})
+  const user=userEvent.setup()
+  render(<MemoryRouter><Rocks/></MemoryRouter>)
+  await user.click(screen.getByRole('button',{name:'Planning board'}))
+  await user.click(await screen.findByRole('button',{name:`Actions for ${card.title}`}))
+  await user.click(screen.getByRole('button',{name:'Move to quarter'}))
+  const modal=screen.getByRole('dialog',{name:`Move ${card.title}`})
+  await user.selectOptions(within(modal).getByLabelText('Destination quarter'),'2027-Q2')
+  await user.click(within(modal).getByRole('button',{name:'Move Rock'}))
+  await within(await screen.findByRole('region',{name:'2027-Q2'})).findByText(card.title)
+  expect(api.moveRockQuarter).toHaveBeenCalledWith('source','source','rock','2027-Q2',1)
+  await waitFor(()=>expect(api.saveRock).toHaveBeenCalledWith(expect.objectContaining({
+   id:'rock',
+   dueDate:'2027-06-30',
+   rev:2,
+  })))
+  expect(within(screen.getByRole('region',{name:'2027-Q2'})).getByText('2027-06-30')).toBeTruthy()
  })
  it('archives a Rock only after confirmation and links to the selected team archive',async()=>{
   state.current.me=people[1]

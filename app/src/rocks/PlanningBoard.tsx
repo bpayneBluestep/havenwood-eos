@@ -125,6 +125,7 @@ export default function PlanningBoard({ rows, currentQuarter, onEdit, onArchive,
                   <div className="planning-board__details">
                     <Avatar name={rock.ownerName} id={rock.ownerId} sm />
                     <StatusPill status={rock.status} />
+                    {rock.dueDate && <span className="mono faint">{rock.dueDate}</span>}
                     {rock.foreign && rock.companyName && <span className="pill pill--muted">{rock.companyName}</span>}
                     {rock.companyRock && <span className="pill pill--muted">company</span>}
                     {!rock.readOnly && (movable(rock) || rock.canArchive) && (
