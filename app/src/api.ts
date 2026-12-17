@@ -568,6 +568,10 @@ export const setRockRollUp = (id: string, rollUp: boolean, rev: number): Promise
 
 export const saveRock = (fields: SaveRockFields): Promise<Rock> => post('saveRock', fields)
 
+export const moveRockQuarter = (companyId: string, sourceTeamId: string, id: string, quarterKey: string, rev: number):
+  Promise<Pick<Rock, 'id' | 'quarterKey' | 'displayQuarterKey' | 'rev'>> =>
+  post('moveRockQuarter', { companyId, sourceTeamId, id, quarterKey, rev })
+
 export const archiveRock = (companyId: string, id: string, rev: number): Promise<Rock> =>
   post('archiveRock', { companyId, id, rev })
 

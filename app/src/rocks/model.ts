@@ -12,3 +12,11 @@ export function groupRocks(rows:Rock[],people:PersonRef[]){
 }
 
 export {calculateRockStatus as rockStatus} from '../../../platform/rockStatus'
+
+export function nextRockQuarter(value: string): string {
+  const match = /^(\d{4})-Q([1-4])$/.exec(value)
+  if (!match) return value
+  const year = Number(match[1])
+  const quarter = Number(match[2])
+  return quarter === 4 ? `${year + 1}-Q1` : `${year}-Q${quarter + 1}`
+}

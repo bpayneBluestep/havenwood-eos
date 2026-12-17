@@ -1,14 +1,15 @@
 import {rowEditor} from '../lib/rowEditor'
 import MilestoneEditor from '../rocks/MilestoneEditor'
 import MilestoneTasks from '../rocks/MilestoneTasks'
-import {groupRocks, rockStatus} from '../rocks/model'
+import {groupRocks, nextRockQuarter, rockStatus} from '../rocks/model'
+import PlanningBoard from '../rocks/PlanningBoard'
 import MilestoneDate from '../rocks/MilestoneDate'
 import {useToday} from '../lib/useToday'
 import type {MilestoneStatus} from '../rocks/model'
 import FollowupContext from '../meetings/FollowupContext'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ALL_ROCK_QUARTERS, getRocks, peekRocks, saveRock, setRockStatus, setRockRollUp, saveMilestone, addRockNote, carryForwardRocks, archiveRock } from '../api'
+import { ALL_ROCK_QUARTERS, getRocks, peekRocks, saveRock, setRockStatus, setRockRollUp, saveMilestone, addRockNote, carryForwardRocks, archiveRock, moveRockQuarter } from '../api'
 import type { Rock, Milestone, RockScope, RockScopeCounts } from '../api'
 import { useApp } from '../state'
 import {
@@ -45,6 +46,24 @@ export default function Rocks({embedded=false,companyId,headingLabel}:{embedded?
   const [carry, setCarry] = useState<Rock[] | null>(null)
   const requestVersion=useRef(0)
   const sectionActive=useLiveSectionActive('rocks')
+  const boardScope = JSON.stringify([targetCompanyId, scope])
+  const activeBoardScope = useRef(boardScope)
+  activeBoardScope.current = boardScope
+
+  async function moveOnBoard(rock: Rock, quarter: string) {
+    if (!rock.companyId || rock.readOnly) return
+    const saved = await moveRockQuarter(targetCompanyId, rock.companyId, rock.id, quarter, rock.rev)
+    if (activeBoardScope.current !== boardScope) return
+
+    // Ignore any list read started before the server confirmed the move.
+    ++requestVersion.current
+    setRows(previous => previous?.map(row =>
+      row.id === saved.id && row.companyId === rock.companyId && row.rev <= saved.rev
+        ? {...row, quarterKey: saved.quarterKey, displayQuarterKey: saved.displayQuarterKey, rev: saved.rev}
+        : row
+    ) ?? null)
+  }
+
 
   const load = useCallback(async () => {
     const version=++requestVersion.current
@@ -71,7 +90,6 @@ export default function Rocks({embedded=false,companyId,headingLabel}:{embedded?
 
   const quarter = company.periods.quarter
   const displayRows = useMemo(() => rows?.map(rock => ({...rock, status: rockStatus(rock, today)})), [rows, today])
-  const boardColumns = useMemo(() => view === 'board' && displayRows ? rockBoardColumns(displayRows, quarter) : [], [view, displayRows, quarter])
   const carryableRocks = displayRows?.filter(r => !r.foreign && r.quarterKey === quarter && r.status !== 'done') ?? []
   const archiveUrl = `/archive?team=${encodeURIComponent(targetCompanyId)}&type=rock`
 
@@ -157,34 +175,8 @@ export default function Rocks({embedded=false,companyId,headingLabel}:{embedded?
       ) : !displayRows ? (
         <Loading what="Loading the board" />
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(232px, 1fr))', gap: 12 }}>
-          {boardColumns.map(col => (
-            <div className="card" key={col.quarterKey} style={{ marginTop: 0 }}>
-              <div className="card__head">
-                <h3>{col.quarterKey || 'No quarter'}</h3>
-                {col.quarterKey === quarter && <span className="pill pill--muted">current</span>}
-                <span className="card__end mono faint">{col.rows.length}</span>
-              </div>
-              <div className="card__body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {col.rows.length === 0 && <span className="faint" style={{ fontSize: 12.5 }}>Empty</span>}
-                {col.rows.map(r => (
-                  <div key={r.id} {...rowEditor(()=>setEditing(r),!!r.readOnly)} style={{ cursor:r.readOnly?undefined:'pointer', border: '1px solid var(--border)', borderRadius: 6, padding: '7px 9px' }}>
-                    <div style={{ fontWeight: 560, marginBottom: 4 }}>{r.title}</div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                      <Avatar name={r.ownerName} id={r.ownerId} sm />
-                      <StatusPill status={r.status} />
-                      {r.foreign && r.companyName && <span className="pill pill--muted">{r.companyName}</span>}
-                      {r.companyRock && <span className="pill pill--muted">company</span>}
-                      {r.canArchive && !r.readOnly && <RowMenu label={`Actions for ${r.title}`}>
-                        {close => <button onClick={() => { close(); setArchiveFor(r) }}>Archive Rock</button>}
-                      </RowMenu>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+        <PlanningBoard key={boardScope} rows={displayRows} currentQuarter={quarter}
+          onEdit={setEditing} onArchive={setArchiveFor} onMove={moveOnBoard} />
       )}
 
       {editing && (
@@ -655,7 +647,7 @@ function CarryModal({
   rocks, fromQuarter, onClose, onDone,
 }: { rocks: Rock[]; fromQuarter: string; onClose: () => void; onDone: () => void }) {
   const [picked, setPicked] = useState<string[]>([])
-  const [toQuarter, setToQuarter] = useState(nextQuarter(fromQuarter))
+  const [toQuarter, setToQuarter] = useState(nextRockQuarter(fromQuarter))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -712,30 +704,4 @@ function CarryModal({
       </div>
     </Modal>
   )
-}
-
-function nextQuarter(qk: string): string {
-  const m = /^(\d{4})-Q([1-4])$/.exec(qk)
-  if (!m) return qk
-  let y = Number(m[1]), q = Number(m[2]) + 1
-  if (q > 4) { q = 1; y++ }
-  return `${y}-Q${q}`
-}
-
-function rockBoardColumns(rows: Rock[], currentQuarter: string) {
-  const byQuarter = new Map<string, Rock[]>()
-  let quarter = currentQuarter
-  for (let i = 0; i < 4; i++) {
-    if (quarter) byQuarter.set(quarter, [])
-    quarter = nextQuarter(quarter)
-  }
-  for (const rock of rows) {
-    const key = rock.displayQuarterKey || rock.quarterKey || ''
-    const column = byQuarter.get(key)
-    if (column) column.push(rock)
-    else byQuarter.set(key, [rock])
-  }
-  return [...byQuarter.keys()]
-    .sort((left, right) => left && right ? left.localeCompare(right) : left ? -1 : right ? 1 : 0)
-    .map(quarterKey => ({quarterKey, rows: byQuarter.get(quarterKey) ?? []}))
 }

@@ -3,7 +3,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {act,cleanup,render,screen,within,waitFor,fireEvent} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {ApiError,type Issue,type Rock,type Measurable} from '../api'
-const api=vi.hoisted(()=>({sendMeetingPresence:vi.fn(),markHeadlineRead:vi.fn(),saveMilestone:vi.fn(),getLiveMeetingDirectory:vi.fn(),getIssues:vi.fn(),saveIssue:vi.fn(),getRocks:vi.fn(),getRocksBoard:vi.fn(),archiveRock:vi.fn(),saveScorecardSections:vi.fn(),getScorecard:vi.fn(),saveMeasurable:vi.fn(),setScore:vi.fn(),getLiveSessions:vi.fn(),liveSessionAction:vi.fn(),getHeadlineCascadeTeams:vi.fn(),getHeadlines:vi.fn(),saveHeadline:vi.fn(),cascadeHeadline:vi.fn(),getTodos:vi.fn(),getMy90:vi.fn(),saveMeeting:vi.fn(),getL10:vi.fn(),getMeetings:vi.fn(),getMeetingTypes:vi.fn(),organizationMeetingTemplates:vi.fn(),saveOrganizationMeetingTemplates:vi.fn(),adminMeetingTypes:vi.fn(),adminSaveMeetingTypes:vi.fn()}))
+const api=vi.hoisted(()=>({sendMeetingPresence:vi.fn(),markHeadlineRead:vi.fn(),saveMilestone:vi.fn(),getLiveMeetingDirectory:vi.fn(),getIssues:vi.fn(),saveIssue:vi.fn(),getRocks:vi.fn(),getRocksBoard:vi.fn(),archiveRock:vi.fn(),moveRockQuarter:vi.fn(),saveScorecardSections:vi.fn(),getScorecard:vi.fn(),saveMeasurable:vi.fn(),setScore:vi.fn(),getLiveSessions:vi.fn(),liveSessionAction:vi.fn(),getHeadlineCascadeTeams:vi.fn(),getHeadlines:vi.fn(),saveHeadline:vi.fn(),cascadeHeadline:vi.fn(),getTodos:vi.fn(),getMy90:vi.fn(),saveMeeting:vi.fn(),getL10:vi.fn(),getMeetings:vi.fn(),getMeetingTypes:vi.fn(),organizationMeetingTemplates:vi.fn(),saveOrganizationMeetingTemplates:vi.fn(),adminMeetingTypes:vi.fn(),adminSaveMeetingTypes:vi.fn()}))
 const state=vi.hoisted(()=>({current:{} as any}))
 vi.mock('../api',async()=>({...await vi.importActual('../api'),...api}))
 vi.mock('../state',()=>({useApp:()=>state.current}))
@@ -75,6 +75,50 @@ describe('issue browser comments',()=>{
  })
 })
 describe('Rock browser comments',()=>{
+ it('moves a Rock by dropping it on an empty quarter and shows it there after reloading',async()=>{
+  const card = {...rock,companyId:'source'}
+  const moved = {...card,quarterKey:'2027-Q1',rev:2}
+  api.getRocks.mockResolvedValueOnce({rows:[card],counts:{companies:1}})
+    .mockResolvedValueOnce({rows:[moved],counts:{companies:1}})
+  api.moveRockQuarter.mockResolvedValueOnce({id:card.id,quarterKey:moved.quarterKey,rev:2})
+  const user=userEvent.setup()
+  const board=render(<MemoryRouter><Rocks/></MemoryRouter>)
+  await user.click(screen.getByRole('button',{name:'Planning board'}))
+  const title=await screen.findByText(card.title)
+  const source=title.closest('.planning-board__rock')!
+  const destination=screen.getByRole('region',{name:'2027-Q1'})
+  const dataTransfer={setData:vi.fn(),effectAllowed:'',dropEffect:''}
+  fireEvent.dragStart(source,{dataTransfer})
+  expect(fireEvent.dragOver(destination,{dataTransfer})).toBe(false)
+  fireEvent.drop(destination,{dataTransfer})
+  await within(destination).findByText(card.title)
+  expect(api.moveRockQuarter).toHaveBeenCalledWith('source','source','rock','2027-Q1',1)
+  expect(within(screen.getByRole('region',{name:'2026-Q4'})).queryByText(card.title)).toBeNull()
+  board.unmount()
+
+  render(<MemoryRouter><Rocks/></MemoryRouter>)
+  await user.click(screen.getByRole('button',{name:'Planning board'}))
+  await within(await screen.findByRole('region',{name:'2027-Q1'})).findByText(card.title)
+ })
+ it('offers the move menu only for editable Rocks and shows a failed move without changing columns',async()=>{
+  const card = {...rock,companyId:'source'}
+  const readOnly = {...card,id:'locked',title:'Read-only Rock',readOnly:true}
+  api.getRocks.mockResolvedValueOnce({rows:[card,readOnly],counts:{companies:1}})
+  api.moveRockQuarter.mockRejectedValueOnce(new Error('This Rock changed. Refresh the board before moving it.'))
+  const user=userEvent.setup()
+  render(<MemoryRouter><Rocks/></MemoryRouter>)
+  await user.click(screen.getByRole('button',{name:'Planning board'}))
+  const origin=await screen.findByRole('region',{name:'2026-Q4'})
+  expect(within(origin).getByText(readOnly.title).closest('.planning-board__rock')?.getAttribute('draggable')).toBe('false')
+  expect(screen.queryByRole('button',{name:`Actions for ${readOnly.title}`})).toBeNull()
+  await user.click(screen.getByRole('button',{name:`Actions for ${card.title}`}))
+  await user.click(screen.getByRole('button',{name:'Move to quarter'}))
+  const modal=screen.getByRole('dialog',{name:`Move ${card.title}`})
+  await user.selectOptions(within(modal).getByLabelText('Destination quarter'),'2027-Q1')
+  await user.click(within(modal).getByRole('button',{name:'Move Rock'}))
+  expect((await within(modal).findByRole('alert')).textContent).toContain('This Rock changed.')
+  expect(within(origin).getByText(card.title)).toBeTruthy()
+ })
  it('archives a Rock only after confirmation and links to the selected team archive',async()=>{
   state.current.me=people[1]
   api.getRocks.mockResolvedValueOnce({rows:[{...rock,companyId:'source',canArchive:true}],counts:{companies:1}})
