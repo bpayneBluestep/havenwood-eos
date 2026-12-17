@@ -19,7 +19,7 @@ it('sorts and filters each dashboard table independently',async()=>{
  expect(screen.queryByRole('rowgroup',{name:'Milestones for Zulu rock'})).toBeNull();
  fireEvent.click(within(rocks).getByRole('button',{name:'Show milestones for Zulu rock'}));
  const details=screen.getByRole('rowgroup',{name:'Milestones for Zulu rock'});
- expect(within(details).getAllByRole('row').map(row=>row.textContent)).toEqual(['Late milestoneJan 1, 2020','Later milestoneFeb 1, 2020','Undated milestoneAdd due date']);
+ expect(within(details).getAllByRole('row').map(row=>row.textContent)).toEqual(['AELate milestoneJan 1, 2020','AELater milestoneFeb 1, 2020','AEUndated milestoneAdd due date']);
  fireEvent.click(within(rocks).getByRole('button',{name:'Hide milestones for Zulu rock'}));expect(screen.queryByRole('rowgroup',{name:'Milestones for Zulu rock'})).toBeNull();
  expect(api.setTodoStatus).not.toHaveBeenCalled();expect(api.toggleTodoCompletion).not.toHaveBeenCalled();expect(api.saveMilestone).not.toHaveBeenCalled();
 });

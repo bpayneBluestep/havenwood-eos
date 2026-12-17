@@ -1,6 +1,6 @@
 import {weekSundayLabel} from '../lib/periodLabels'
 import {rowEditor} from '../lib/rowEditor'
-import type {Todo,Rock} from '../api'
+import type {Todo,Rock,Milestone} from '../api'
 import {useTableColumns} from '../components/TableColumns'
 import MeasurableTags from '../components/MeasurableTags'
 import {useNameForSort} from '../lib/memberProfiles'
@@ -17,9 +17,11 @@ import {
   cellClass, cellMark, dueClass, fmtDate, fmtGoal, shortPeriod,
 } from '../lib/ui'
 import MilestoneDate from '../rocks/MilestoneDate'
+import {MilestoneOwner} from '../rocks/MilestoneOwner'
 
 // Keep the editor dependencies off the Dashboard's first render.
 const TodoModal = lazy(async () => ({default: (await import('./Todos')).TodoModal}))
+const MilestoneEditor = lazy(() => import('../rocks/MilestoneEditor'))
 const RockModal = lazy(async () => ({default: (await import('./Rocks')).RockModal}))
 
 /*
@@ -31,6 +33,7 @@ export default function My90() {
   const { me, multiCompany, teams,team } = useApp()
   const [editTodo,setEditTodo]=useState<Todo|null>(null)
   const [editRock,setEditRock]=useState<Rock|null>(null)
+  const [editMilestone, setEditMilestone] = useState<{rock: Rock; item: Milestone} | null>(null)
   const [expandedRocks,setExpandedRocks]=useState<Set<string>>(()=>new Set())
   const [busyMilestones,setBusyMilestones]=useState<Set<string>>(()=>new Set())
   const sortName=useNameForSort()
@@ -164,7 +167,13 @@ export default function My90() {
                         </div>}
                       </div>
                     </div>{expandedRocks.has(r.id)&&<div role="rowgroup" className="dashboard-rock-details" id={`dashboard-milestones-${r.id}`} aria-label={`Milestones for ${r.title}`}>
-                      {[...r.milestones].sort((a,b)=>compareDates(a.dueDate,b.dueDate)).map(m=>{const key=`${r.id}:${m.id}`;return <div role="row" className="dashboard-rock-child" key={m.id}><span role="cell" className={'dashboard-rock-child__title'+(m.done?' muted':'')}><button type="button" aria-label={`Mark "${m.title}" ${m.done?'open':'complete'}`} aria-pressed={m.done} title={m.done?'Mark as open':'Mark as complete'} disabled={!!r.readOnly||!r.companyId||busyMilestones.has(key)} className={'check'+(m.done?' check--on':'')} onClick={async event=>{event.stopPropagation();setBusyMilestones(current=>new Set(current).add(key));try{await saveMilestone(r.id,{id:m.id,status:m.done?'not_started':'complete',done:!m.done},r.rev);load()}catch(error){setErr((error as Error).message)}finally{setBusyMilestones(current=>{const next=new Set(current);next.delete(key);return next})}}}>{m.done?'✓':''}</button>{m.title}</span><span role="cell" className="dashboard-rock-child__due"><MilestoneDate item={m} disabled={!!r.readOnly} onSave={async dueDate=>{await saveMilestone(r.id,{id:m.id,dueDate},r.rev);load()}}/></span></div>})}
+                      {[...r.milestones].sort((a,b)=>compareDates(a.dueDate,b.dueDate)).map(m=>{const key=`${r.id}:${m.id}`;return <div role="row" className="dashboard-rock-child" key={m.id}><span role="cell" className={'dashboard-rock-child__title'+(m.done?' muted':'')}><button type="button" aria-label={`Mark "${m.title}" ${m.done?'open':'complete'}`} aria-pressed={m.done} title={m.done?'Mark as open':'Mark as complete'} disabled={!!r.readOnly||!r.companyId||busyMilestones.has(key)} className={'check'+(m.done?' check--on':'')} onClick={async event=>{event.stopPropagation();setBusyMilestones(current=>new Set(current).add(key));try{await saveMilestone(r.id,{id:m.id,status:m.done?'not_started':'complete',done:!m.done},r.rev);load()}catch(error){setErr((error as Error).message)}finally{setBusyMilestones(current=>{const next=new Set(current);next.delete(key);return next})}}}>{m.done?'✓':''}</button>
+                        <MilestoneOwner milestone={m} rock={r} people={teams?.[r.companyId || ''] || team} />
+                        {!r.readOnly && r.companyId
+                          ? <button type="button" className="rowitem__title-link" aria-label={`Edit milestone ${m.title}`}
+                              onClick={() => setEditMilestone({ rock: r, item: m })}>{m.title}</button>
+                          : m.title}
+                        </span><span role="cell" className="dashboard-rock-child__due"><MilestoneDate item={m} disabled={!!r.readOnly} onSave={async dueDate=>{await saveMilestone(r.id,{id:m.id,dueDate},r.rev);load()}}/></span></div>})}
                       {r.milestones.length===0&&<div role="row"><span role="cell" className="muted">No milestones added.</span></div>}
                     </div>}</Fragment>
                   ))}
@@ -223,12 +232,15 @@ export default function My90() {
         </>
       )}
       <Suspense fallback={
-        <Modal title="Opening editor" onClose={() => { setEditTodo(null); setEditRock(null) }}>
+        <Modal title="Opening editor" onClose={() => { setEditTodo(null); setEditRock(null); setEditMilestone(null) }}>
           <Loading what="Loading editor" />
         </Modal>
       }>
         {editTodo&&editTodo.companyId&&<TodoModal initial={editTodo} companyId={editTodo.companyId} team={teams?.[editTodo.companyId]||team} defaultOwnerId={me.id} defaultOwnerName={me.name} onClose={()=>setEditTodo(null)} onSaved={()=>{setEditTodo(null);load()}}/>}
         {editRock&&editRock.companyId&&<RockModal initial={editRock} companyId={editRock.companyId} team={teams?.[editRock.companyId]||team} defaultOwnerId={me.id} defaultOwnerName={me.name} onClose={()=>setEditRock(null)} onSaved={()=>{setEditRock(null);load()}}/>}
+        {editMilestone && <MilestoneEditor rock={editMilestone.rock} item={editMilestone.item}
+          people={teams?.[editMilestone.rock.companyId || ''] || team}
+          onClose={() => setEditMilestone(null)} onSaved={() => { setEditMilestone(null); load() }} />}
       </Suspense>
     </div>
   )

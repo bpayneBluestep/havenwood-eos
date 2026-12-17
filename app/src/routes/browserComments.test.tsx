@@ -75,6 +75,36 @@ describe('issue browser comments',()=>{
  })
 })
 describe('Rock browser comments',()=>{
+ it('defaults a new milestone to the Rock owner and allows reassignment',async()=>{
+  const assigned = {...rock.milestones[0],ownerId:'',ownerName:''}
+  let current = {...rock,companyId:'source',milestones:[assigned]}
+  api.getRocks.mockImplementation(async()=>({rows:[current],counts:{companies:1}}))
+  api.saveMilestone.mockImplementation(async(_id,patch)=>{
+   const milestones=patch.id
+    ? current.milestones.map(m=>m.id===patch.id?{...m,...patch}:m)
+    : [...current.milestones,{...assigned,...patch,id:'new-milestone'}]
+   current={...current,rev:current.rev+1,milestones}
+   return current
+  })
+  const user=userEvent.setup()
+  render(<MemoryRouter><Rocks/></MemoryRouter>)
+  await user.click(await screen.findByRole('button',{name:'Show milestones'}))
+  const milestone=screen.getByRole('button',{name:'Edit milestone Example milestone'}).closest<HTMLElement>('.ms')!
+  expect(within(milestone).getByLabelText('Owner A').textContent).toBe('OA')
+  await user.click(screen.getByRole('button',{name:'+ Milestone'}))
+  expect(screen.getByRole<HTMLSelectElement>('combobox',{name:'Milestone owner'}).selectedOptions[0].text).toBe('Rock owner (Owner A)')
+  await user.type(screen.getByPlaceholderText('Milestone'),'New milestone')
+  await user.click(screen.getByRole('button',{name:'Add'}))
+  expect(api.saveMilestone).toHaveBeenCalledWith('rock',expect.objectContaining({title:'New milestone',ownerId:''}),1)
+
+  await user.click(await screen.findByRole('button',{name:'Edit milestone New milestone'}))
+  const dialog=within(screen.getByRole('dialog',{name:'Edit milestone'}))
+  await user.selectOptions(dialog.getByRole('combobox',{name:'Milestone owner'}),'b')
+  await user.click(dialog.getByRole('button',{name:'Save milestone'}))
+  const newMilestone=screen.getByRole('button',{name:'Edit milestone New milestone'}).closest<HTMLElement>('.ms')!
+  expect((await within(newMilestone).findByLabelText('Owner B')).textContent).toBe('OB')
+  expect(api.saveMilestone).toHaveBeenLastCalledWith('rock',expect.objectContaining({id:'new-milestone',ownerId:'b'}),2)
+ })
  it('moves a Rock by dropping it on an empty quarter and shows it there after reloading',async()=>{
   const card = {...rock,companyId:'source'}
   const moved = {...card,quarterKey:'2027-Q1',rev:2}

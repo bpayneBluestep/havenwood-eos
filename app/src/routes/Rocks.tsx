@@ -4,17 +4,18 @@ import MilestoneTasks from '../rocks/MilestoneTasks'
 import {groupRocks, nextRockQuarter, rockStatus} from '../rocks/model'
 import PlanningBoard from '../rocks/PlanningBoard'
 import MilestoneDate from '../rocks/MilestoneDate'
+import { MilestoneOwner, MilestoneOwnerSelect } from '../rocks/MilestoneOwner'
 import {useToday} from '../lib/useToday'
 import type {MilestoneStatus} from '../rocks/model'
 import FollowupContext from '../meetings/FollowupContext'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ALL_ROCK_QUARTERS, getRocks, peekRocks, saveRock, setRockStatus, setRockRollUp, saveMilestone, addRockNote, carryForwardRocks, archiveRock, moveRockQuarter } from '../api'
-import type { Rock, Milestone, RockScope, RockScopeCounts } from '../api'
+import type { Rock, Milestone, Person, RockScope, RockScopeCounts } from '../api'
 import { useApp } from '../state'
 import {
   Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, OwnerPicker, RowMenu, StatusPill,
-  dueClass, fmtDate, firstLast, plusDaysIso,
+  dueClass, fmtDate, plusDaysIso,
 } from '../lib/ui'
 import { DropToIssueModal } from '../components/DropToIssue'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
@@ -283,7 +284,8 @@ function RockRow({
   const [open, setOpen] = useState(false)
   const [descriptionOpen, setDescriptionOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const { team, me, milestoneWorkflow } = useApp()
+  const { team, teams, milestoneWorkflow } = useApp()
+  const sourcePeople = teams?.[rock.companyId || ''] || team
   const [adding, setAdding] = useState(false)
   const [editingMilestone,setEditingMilestone]=useState<Milestone|null>(null)
 
@@ -417,7 +419,7 @@ function RockRow({
             </div>
           )}
 
-          {milestoneWorkflow && <MilestoneTasks rock={rock} people={team} enabled={milestoneWorkflow} busy={busy} onDueDate={updateDueDate} onEdit={setEditingMilestone} onStatus={updateMs} onRemove={async m=>{
+          {milestoneWorkflow && <MilestoneTasks rock={rock} people={sourcePeople} enabled={milestoneWorkflow} busy={busy} onDueDate={updateDueDate} onEdit={setEditingMilestone} onStatus={updateMs} onRemove={async m=>{
             if(!confirm(`Remove milestone "${m.title}"?`))return
             setBusy(true)
             try{await saveMilestone(rock.id,{id:m.id,remove:true},rock.rev);onChanged()}catch(e:any){onError(e.message)}finally{setBusy(false)}
@@ -432,6 +434,7 @@ function RockRow({
               >
                 ✓
               </button>
+              <MilestoneOwner milestone={m} rock={rock} people={sourcePeople} />
               <button type="button" className="ms__t rowitem__title-link" disabled={busy||rock.readOnly} onClick={()=>setEditingMilestone(m)} aria-label={`Edit milestone ${m.title}`}>{m.title}</button>
               <MilestoneDate item={m} disabled={busy || rock.readOnly} onSave={dueDate => updateDueDate(m, dueDate)}/>
               {!rock.readOnly && <button
@@ -449,12 +452,11 @@ function RockRow({
           ))}
 
 
-          {editingMilestone&&<MilestoneEditor rock={rock} item={editingMilestone} people={team} onClose={()=>setEditingMilestone(null)} onSaved={()=>{setEditingMilestone(null);onChanged()}}/>}
+          {editingMilestone&&<MilestoneEditor rock={rock} item={editingMilestone} people={sourcePeople} onClose={()=>setEditingMilestone(null)} onSaved={()=>{setEditingMilestone(null);onChanged()}}/>}
           {adding ? (
             <MilestoneAdd
               rock={rock}
-              team={team}
-              defaultOwnerId={rock.ownerId || me.id}
+              team={sourcePeople}
               onCancel={() => setAdding(false)}
               onSaved={() => { setAdding(false); onChanged() }}
               onError={onError}
@@ -481,18 +483,17 @@ function RockRow({
 }
 
 function MilestoneAdd({
-  rock, team, defaultOwnerId, onCancel, onSaved, onError,
+  rock, team, onCancel, onSaved, onError,
 }: {
   rock: Rock
-  team: any[]
-  defaultOwnerId: string
+  team: Person[]
   onCancel: () => void
   onSaved: () => void
   onError: (m: string) => void
 }) {
   const [title, setTitle] = useState('')
   const [dueDate, setDueDate] = useState('')
-  const [ownerId, setOwnerId] = useState(defaultOwnerId)
+  const [ownerId, setOwnerId] = useState('')
   const [busy, setBusy] = useState(false)
 
   const save = async () => {
@@ -511,10 +512,7 @@ function MilestoneAdd({
         onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') onCancel() }}
       />
       <input className="input" style={{ flex: '0 1 150px' }} type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
-      <select className="select" style={{ flex: '1 1 150px' }} value={ownerId} onChange={e => setOwnerId(e.target.value)}>
-        <option value="">— Owner —</option>
-        {team.map(p => <option key={p.id} value={p.id}>{firstLast(p)}</option>)}
-      </select>
+      <MilestoneOwnerSelect rock={rock} people={team} value={ownerId} disabled={busy} onChange={setOwnerId} />
       <button className="btn btn--primary btn--sm" onClick={save} disabled={busy || !title.trim()}>Add</button>
       <button className="btn btn--sm" onClick={onCancel}>Cancel</button>
     </div>

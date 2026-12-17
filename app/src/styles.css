@@ -410,6 +410,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .ms + .ms { border-top: 1px dashed var(--border); }
 .ms--done span.ms__t { color: var(--muted); text-decoration: line-through; }
 .ms__t { flex: 1; min-width: 0; }
+.milestone-owner { flex-shrink: 0; }
 
 /* ------------------------------------------------------------------ menu */
 
