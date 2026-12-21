@@ -121,10 +121,14 @@ input, select, textarea { font: inherit; color: inherit; }
 .nav__name { font-weight: 660; letter-spacing: -0.015em; }
 .nav__sub { font-size: 10.5px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
 
-.nav__list { padding: 8px 7px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; flex: 1; }
+.nav__list { padding: 8px 7px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; flex: 1; }
+.nav__group {
+  display: flex; flex-direction: column; gap: 1px; padding: 3px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
 .nav__section {
   font-size: 10px; text-transform: uppercase; letter-spacing: 0.09em;
-  color: var(--faint); font-weight: 680; padding: 12px 9px 5px;
+  color: var(--faint); font-weight: 680; padding: 6px 9px 3px;
 }
 .nav__list a {
   display: flex; align-items: center; gap: 9px;
@@ -522,7 +526,8 @@ input, select, textarea { font: inherit; color: inherit; }
     width: 100%; flex: none; height: auto; position: static;
     border-right: 0; border-bottom: 1px solid var(--border);
   }
-  .nav__list { flex-direction: row; overflow-x: auto; padding: 6px; gap: 3px; }
+  .nav__list { flex-direction: row; align-items: flex-start; overflow-x: auto; padding: 6px; }
+  .nav__group { flex-direction: row; flex-shrink: 0; }
   .nav__section, .nav__foot, .nav__count { display: none; }
   .nav__list a { white-space: nowrap; }
   .page { padding: 14px 12px 48px; }

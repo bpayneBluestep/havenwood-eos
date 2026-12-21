@@ -21,6 +21,7 @@ import {useToday} from '../lib/useToday'
 import {VoiceDictationInput,VoiceDictationTextarea} from '../components/VoiceDictation'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {reconcileRows} from '../lib/reconcileRows'
+import {getEarlierOneOnOneCheckIns, oneOnOneAttendeeIds} from '../meetings/checkInHistory'
 
 /*
  * One private meeting. Pick a date; see who is invited to THAT date and the
@@ -290,6 +291,7 @@ function HeadHeartHandsCard({occ,onError}:{occ:MeetingOccurrence;onError:(messag
     }catch(error:any){onError(error.message||'Could not save this check-in.')}
     finally{setBusy(false)}
   }
+  const [firstAttendee, secondAttendee] = oneOnOneAttendeeIds(occ, me.id)
   return <section className="meeting-checkin" aria-label="Head, Heart, and Hands check-in">
     <div className="meeting-checkin__intro"><h3>Your check-in</h3><p className="muted">Rate each area from 1 to 5 and add a note about how you are doing. You can enter ratings for an earlier date.</p></div>
     <div className="meeting-checkin__form">
@@ -298,8 +300,47 @@ function HeadHeartHandsCard({occ,onError}:{occ:MeetingOccurrence;onError:(messag
       <label className="meeting-checkin__note"><span>How are you doing?</span><VoiceDictationTextarea className="textarea" maxLength={1000} value={note} disabled={busy} onChange={event=>{setDraftDirty(true);setNote(event.target.value)}} placeholder="Add a note for the people in this meeting."/></label>
       <div className="meeting-checkin__save"><span className="field__hint">{note.length}/1,000</span><button className="btn btn--primary" onClick={()=>void save()} disabled={busy||(!hasContent&&!currentSaved)||unchanged}>{busy?'Saving…':currentSaved?'Save changes':'Save check-in'}</button></div>
     </div>
-    <div className="meeting-checkin__history"><h3>History through {fmtDate(occ.date)}</h3>{rows.length?rows.map(row=><article className="meeting-checkin__person" key={row.ownerId+row.occurrenceDate}><div className="meeting-checkin__history-head"><strong><PersonName name={row.ownerName} id={row.ownerId}/></strong><span className="muted">{fmtDate(row.occurrenceDate)}</span></div><div className="meeting-checkin__badges">{(['head','heart','hands'] as const).map(key=><span className={`meeting-checkin__badge meeting-checkin__badge--${ratingTone(row[key])}`} key={key}>{key==='head'?'Head':key==='heart'?'Heart':'Hands'}: {row[key]??'—'}</span>)}</div>{row.note&&<p>{row.note}</p>}</article>):<p className="muted">No check-ins saved yet.</p>}</div>
+    <MeetingCheckInHistory key={JSON.stringify([firstAttendee, secondAttendee])} occ={occ} rows={rows} firstAttendee={firstAttendee} secondAttendee={secondAttendee}/>
   </section>
+}
+
+function MeetingCheckInHistory({occ, rows, firstAttendee, secondAttendee}: {
+  occ: MeetingOccurrence; rows: MeetingCheckIn[]; firstAttendee?: string; secondAttendee?: string
+}) {
+  const {companyId, id: meetingId} = occ.meeting
+  const {date} = occ
+  const [earlier, setEarlier] = useState<{rows: MeetingCheckIn[]; incomplete: boolean} | null>(null)
+
+  useEffect(() => {
+    if (!firstAttendee || !secondAttendee) return
+    let active = true
+    getEarlierOneOnOneCheckIns(companyId, meetingId, date, [firstAttendee, secondAttendee])
+      .then(result => { if (active) setEarlier(result) })
+      .catch(() => { if (active) setEarlier({rows: [], incomplete: true}) })
+    return () => { active = false }
+  }, [companyId, meetingId, date, firstAttendee, secondAttendee])
+
+  const history = [...rows, ...(earlier?.rows ?? [])].sort((a, b) => b.occurrenceDate.localeCompare(a.occurrenceDate))
+  const loading = !!firstAttendee && !!secondAttendee && earlier === null
+
+  return <div className="meeting-checkin__history">
+    <h3>History through {fmtDate(date)}</h3>
+    {history.map(row => <article className="meeting-checkin__person" key={row.id}>
+      <div className="meeting-checkin__history-head">
+        <strong><PersonName name={row.ownerName} id={row.ownerId}/></strong>
+        <span className="muted">{fmtDate(row.occurrenceDate)}</span>
+      </div>
+      <div className="meeting-checkin__badges">
+        {(['head', 'heart', 'hands'] as const).map(key => <span className={`meeting-checkin__badge meeting-checkin__badge--${ratingTone(row[key])}`} key={key}>
+          {key === 'head' ? 'Head' : key === 'heart' ? 'Heart' : 'Hands'}: {row[key] ?? '—'}
+        </span>)}
+      </div>
+      {row.note && <p>{row.note}</p>}
+    </article>)}
+    {loading && <p className="muted" role="status">Loading earlier check-ins…</p>}
+    {earlier?.incomplete && <p className="muted" role="status">Some earlier check-ins could not load.</p>}
+    {!history.length && !loading && !earlier?.incomplete && <p className="muted">No check-ins saved yet.</p>}
+  </div>
 }
 
 function TodosCard({ occ, onChange, onError }: CardProps) {

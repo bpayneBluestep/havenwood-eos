@@ -112,37 +112,43 @@ function Shell() {
         </div>
 
         <div className="nav__list">
-          {NAV.map(n => (
-            <NavLink key={n.to} to={n.to} onFocus={() => warmPage(n.to, company.id)} onPointerDown={() => warmPage(n.to, company.id)} end={n.end}>
-              <span className="nav__ico" aria-hidden="true">{n.icon}</span>
-              {n.label}
-            </NavLink>
-          ))}
+          <div className="nav__group">
+            {NAV.map(n => (
+              <NavLink key={n.to} to={n.to} onFocus={() => warmPage(n.to, company.id)} onPointerDown={() => warmPage(n.to, company.id)} end={n.end}>
+                <span className="nav__ico" aria-hidden="true">{n.icon}</span>
+                {n.label}
+              </NavLink>
+            ))}
+          </div>
 
-          <div className="nav__section">Meeting</div>
-          {MEETING.map(n => (
-            <NavLink key={n.to} to={n.to} onFocus={() => warmPage(n.to, company.id)} onPointerDown={() => warmPage(n.to, company.id)} onClick={n.to === '/meetings' ? openMeetingsLobby : undefined}>
-              <span className="nav__ico" aria-hidden="true">{n.icon}</span>
-              {n.label}
-            </NavLink>
-          ))}
+          <div className="nav__group">
+            <div className="nav__section">Meeting</div>
+            {MEETING.map(n => (
+              <NavLink key={n.to} to={n.to} onFocus={() => warmPage(n.to, company.id)} onPointerDown={() => warmPage(n.to, company.id)} onClick={n.to === '/meetings' ? openMeetingsLobby : undefined}>
+                <span className="nav__ico" aria-hidden="true">{n.icon}</span>
+                {n.label}
+              </NavLink>
+            ))}
+            <LiveMeetingLink/>
+          </div>
 
-          <LiveMeetingLink/>
           <div id="live-meeting-sidebar" />
 
-          <NavLink to="/my-profile"><span className="nav__ico" aria-hidden="true">◉</span>My Profile</NavLink>
-          <NavLink to="/my-notifications"><span className="nav__ico" aria-hidden="true">♧</span>My Notifications</NavLink>
+          <div className="nav__group">
+            <NavLink to="/my-profile"><span className="nav__ico" aria-hidden="true">◉</span>My Profile</NavLink>
+            <NavLink to="/my-notifications"><span className="nav__ico" aria-hidden="true">♧</span>My Notifications</NavLink>
+          </div>
           {/* Admin (teams, people, settings, audit) is for the three hard-coded
               EOS admins only (ticket #269). The endpoint refuses everyone else;
               hiding it here just keeps it out of their way. */}
           {(me.isAdmin || me.isTeamAdmin) && (
-            <>
+            <div className="nav__group">
               <div className="nav__section">Admin</div>
               <NavLink to="/admin">
                 <span className="nav__ico" aria-hidden="true">⚙</span>
                 Teams &amp; settings
               </NavLink>
-            </>
+            </div>
           )}
         </div>
 
