@@ -52,17 +52,14 @@ const NotFound = lazy(() => import('./routes/NotFound'))
 const TeamArchive = lazy(() => import('./routes/TeamArchive'))
 const Admin = lazy(() => import('./routes/Admin'))
 
-/*
- * Left nav listing the tools in EOS order — not a hamburger, not tabs. These
- * teams have used Ninety for years, and the shape is the part they already know.
- */
+// The main tools follow the Tactical meeting agenda after My Dashboard.
 const NAV: { to: string; label: string; icon: string; end?: boolean }[] = [
   { to: '/', label: 'My Dashboard', icon: '◆', end: true },
-  { to: '/scorecard', label: 'Scorecard', icon: '▦' },
-  { to: '/rocks', label: 'Rocks', icon: '◈' },
-  { to: '/issues', label: 'Issues', icon: '◉' },
-  { to: '/todos', label: 'Action Items', icon: '✓' },
   { to: '/headlines', label: 'Headlines', icon: '❝' },
+  { to: '/rocks', label: 'Rocks', icon: '◈' },
+  { to: '/scorecard', label: 'Scorecard', icon: '▦' },
+  { to: '/todos', label: 'Action Items', icon: '✓' },
+  { to: '/issues', label: 'Issues', icon: '◉' },
   { to: '/vision', label: 'Vision & Plan', icon: '◇' },
   { to: '/accountability', label: 'Accountability Chart', icon: '⊞' },
   { to: '/directory', label: 'Directory', icon: '◉' },
