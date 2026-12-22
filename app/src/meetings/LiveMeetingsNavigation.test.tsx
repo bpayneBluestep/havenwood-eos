@@ -90,6 +90,7 @@ it.each([
  {type:'one-on-one',label:'Discussion',kind:'notes',hasLaterHeadlines:false,showsPeople:true},
  {type:'one-on-one',label:'Discussion',kind:'notes',hasLaterHeadlines:true,showsPeople:false},
  {type:'huddle',label:'Discussion',kind:'notes',hasLaterHeadlines:false,showsPeople:false},
+ {type:'l10',label:'Headlines',kind:'headlines',hasLaterHeadlines:false,showsPeople:false},
 ])('People visibility in a $type with $label and later Headlines $hasLaterHeadlines',async({type,label,kind,hasLaterHeadlines,showsPeople})=>{
  const privateSession={...session,meetingId:'private-meeting',meetingTypeId:type,activeIndex:0,sections:[
   {id:'current',label,kind,minutes:5,spentMs:0},
@@ -111,4 +112,17 @@ it.each([
   expect(within(people).getByRole('button',{name:'+ Person'})).toBeTruthy()
  }
  expect(api.liveSessionAction).not.toHaveBeenCalled()
+})
+
+it('does not show People during Tactical Headlines',async()=>{
+ const tactical:LiveSessionView={...session,meetingTypeId:'l10',teamContent:true}
+ api.getMeetingTypes.mockResolvedValue({types:[]})
+ api.getLiveSessions.mockResolvedValue({sessions:[tactical],serverNow:2000})
+ api.sendMeetingPresence.mockResolvedValue(undefined)
+ render(<MemoryRouter><LiveMeetings companyId="team" requestedSessionId={tactical.id}
+  peopleReview={<section aria-label="People"><button>+ Person</button></section>}/></MemoryRouter>)
+
+ await screen.findByRole('heading',{name:'Headlines'})
+ expect(screen.queryByRole('region',{name:'People'})).toBeNull()
+ expect(screen.queryByRole('button',{name:'+ Person'})).toBeNull()
 })
