@@ -37,16 +37,6 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
   const [adding, setAdding] = useState(false)
   const [permanentNew,setPermanentNew]=useState(false)
   const [cascadeFor,setCascadeFor]=useState<Headline|null>(null)
-  const [targetTeam,setTargetTeam]=useState('')
-  const [cascadeTeams,setCascadeTeams]=useState<{id:string;name:string}[]>([])
-  const [loadingCascadeTeams,setLoadingCascadeTeams]=useState(false)
-  useEffect(()=>{
-    if(!cascadeFor)return
-    let active=true;setCascadeTeams([]);setLoadingCascadeTeams(true)
-    void getHeadlineCascadeTeams().then(result=>{if(active)setCascadeTeams(result.rows)}).catch(error=>{if(active)setErr(error.message)}).finally(()=>{if(active)setLoadingCascadeTeams(false)})
-    return()=>{active=false}
-  },[cascadeFor?.id])
-  const [busy,setBusy]=useState(false)
   const [savingIds,setSavingIds]=useState<Record<string,boolean>>({})
   const [checked,setChecked]=useState<Record<string,boolean>>({})
   const [editing,setEditing]=useState<Headline|null>(null)
@@ -106,7 +96,7 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
           <button className="rowitem__title-link" title={h.body} onClick={()=>h.readOnly?setDetail(h):setEditing(h)}>{h.body.split(/\r?\n/)[0].replace(/\s*\(PERMANENT AGENDA ITEM\)/ig,'')}</button>
           {detailToggle(h)}
           {h.sourceUrl&&/^https?:\/\//i.test(h.sourceUrl)&&<a className="btn btn--sm" href={h.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={event=>event.stopPropagation()}>{headlineLinkLabel(h)}</a>}
-          <button className="btn btn--sm" onClick={()=>setDropFor(h)}>Drop to Issues</button><button className="btn btn--sm" onClick={()=>{setTargetTeam('');setCascadeFor(h)}}>Cascade</button>
+          <button className="btn btn--sm" onClick={()=>setDropFor(h)}>Drop to Issues</button><button className="btn btn--sm" onClick={()=>setCascadeFor(h)}>Cascade</button>
         </div>{detailsBody(h)}</Fragment>)}
         {rows&&!rows.some(h=>h.permanent??/PERMANENT AGENDA ITEM/i.test(h.body))&&<p className="muted">Add recurring review items and source links here.</p>}
       </section>
@@ -142,7 +132,7 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
                   {h.sourceUrl&&/^https?:\/\//i.test(h.sourceUrl)&&<a className="btn btn--sm" href={h.sourceUrl} target="_blank" rel="noopener noreferrer">{headlineLinkLabel(h)}</a>}
                   {detailToggle(h)}
                   {!h.readOnly&&<button className="btn btn--sm" onClick={()=>setDropFor(h)}>Drop to Issues</button>}
-                  {!h.readOnly&&<button className="btn btn--sm" onClick={()=>{setTargetTeam('');setCascadeFor(h)}}>Cascade</button>}
+                  {!h.readOnly&&<button className="btn btn--sm" onClick={()=>setCascadeFor(h)}>Cascade</button>}
                 </div>}
               </div>{detailsBody(h)}</Fragment>
             ))}
@@ -152,7 +142,7 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
 
       {detail && <Modal title="Headline details" onClose={() => setDetail(null)}><p className="muted"><PersonName name={detail.createdByName}/>{detail.createdAt ? ` · ${fmtDate(detail.createdAt.slice(0, 10))}` : ''}</p><div className="detail-body">{detail.body}</div>{detail.details&&<section aria-label="Headline detail body"><h3>Details</h3><div className="detail-body" style={{whiteSpace:'pre-wrap'}}>{detail.details}</div></section>}{detail.sourceUrl&&/^https?:\/\//i.test(detail.sourceUrl)&&<a className="btn" href={detail.sourceUrl} target="_blank" rel="noopener noreferrer">{headlineLinkLabel(detail)}</a>}{!detail.readOnly&&<button className="btn" onClick={()=>{setEditing(detail);setDetail(null)}}>Edit headline</button>}</Modal>}
       {editing&&<Modal title="Edit headline" onClose={()=>setEditing(null)}><HeadlineForm companyId={targetCompanyId} initial={editing} onDone={()=>{setEditing(null);load()}} onCancel={()=>setEditing(null)}/></Modal>}
-      {cascadeFor&&<Modal title="Cascade headline" onClose={()=>setCascadeFor(null)}><p>Publish a separate copy to another team.</p><label className="field">Team<select className="select" value={targetTeam} onChange={event=>setTargetTeam(event.target.value)}><option value="">Select a team</option>{cascadeTeams.filter(team=>team.id!==targetCompanyId).map(team=><option key={team.id} value={team.id}>{team.name}</option>)}</select></label><button className="btn btn--primary" disabled={!targetTeam||busy||loadingCascadeTeams} onClick={async()=>{setBusy(true);try{await cascadeHeadline(cascadeFor.id,targetTeam);setCascadeFor(null)}catch(error:any){setErr(error.message)}finally{setBusy(false)}}}>{busy?'Publishing…':'Publish headline'}</button></Modal>}
+      {cascadeFor&&<HeadlineCascadeDialog key={cascadeFor.id} headline={cascadeFor} companyId={targetCompanyId} onClose={()=>setCascadeFor(null)}/>}
       {adding && (
         <Modal title="New headline" onClose={() => setAdding(false)}>
           <HeadlineForm companyId={targetCompanyId} permanentDefault={permanentNew} onDone={() => { setAdding(false); load() }} onCancel={() => setAdding(false)} />
@@ -168,6 +158,78 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
       )}
     </div>
   )
+}
+
+function HeadlineCascadeDialog({headline, companyId, onClose}: {headline: Headline; companyId: string; onClose: () => void}) {
+  const sourceCompanyId = headline.sourceCompanyId || headline.companyId
+  const [teams, setTeams] = useState<{id: string; name: string}[] | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
+  const [published, setPublished] = useState<string[]>([])
+  const [loadError, setLoadError] = useState('')
+  const [failures, setFailures] = useState<{id: string; team: string; message: string}[]>([])
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    getHeadlineCascadeTeams()
+      .then(({rows}) => { if (active) setTeams(rows.filter(team => team.id !== companyId && team.id !== sourceCompanyId)) })
+      .catch(error => { if (active) setLoadError(error instanceof Error ? error.message : 'Could not load teams.') })
+    return () => { active = false }
+  }, [companyId, sourceCompanyId])
+
+  const publish = async () => {
+    if (busy || !teams) return
+    const targets = teams.filter(team => selected.includes(team.id))
+    if (!targets.length) return
+    setBusy(true)
+    setFailures([])
+    const succeeded: string[] = []
+    const failed: typeof failures = []
+    for (const team of targets) {
+      try {
+        await cascadeHeadline(headline.id, team.id)
+        succeeded.push(team.id)
+      } catch (error) {
+        failed.push({id: team.id, team: team.name, message: error instanceof Error ? error.message : 'Could not publish.'})
+      }
+    }
+    setPublished(current => [...current, ...succeeded])
+    setSelected(current => current.filter(id => !succeeded.includes(id)))
+    setFailures(failed)
+    setBusy(false)
+    if (!failed.length) onClose()
+  }
+
+  return <Modal title="Cascade headline" onClose={() => { if (!busy) onClose() }} footer={<>
+    <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+    <button type="button" className="btn btn--primary" disabled={busy || !selected.length} onClick={() => void publish()}>
+      {busy ? 'Publishing…' : 'Publish headline'}
+    </button>
+  </>}>
+    <p>Publish a separate copy to each selected team.</p>
+    {loadError && <div role="alert"><ErrorBanner error={loadError}/></div>}
+    {!teams && !loadError && <Loading what="Loading teams"/>}
+    {teams?.length === 0 && <p className="muted">No other teams are available.</p>}
+    {!!teams?.length && <fieldset className="field team-assignments" disabled={busy}>
+      <legend>Teams</legend>
+      {teams.map(team => {
+        const done = published.includes(team.id)
+        return <label key={team.id}>
+          <input type="checkbox" aria-label={done ? `${team.name}, published` : undefined} checked={done || selected.includes(team.id)} disabled={done} onChange={event => {
+            const checked = event.target.checked
+            setSelected(current => checked ? [...current, team.id] : current.filter(id => id !== team.id))
+          }}/>
+          {team.name}{done && <span className="muted">Published</span>}
+        </label>
+      })}
+    </fieldset>}
+    {!!failures.length && <div className="banner banner--error" role="alert">
+      <div>
+        <strong>Could not publish to these teams. Try again.</strong>
+        <ul>{failures.map(({id, team, message}) => <li key={id}>{team}. {message}</li>)}</ul>
+      </div>
+    </div>}
+  </Modal>
 }
 
 export function HeadlineForm({
