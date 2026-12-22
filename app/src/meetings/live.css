@@ -6,6 +6,7 @@
 .live-meeting__timer h3 { margin:5px 0 0; }
 .live-meeting__timer strong { font-size:32px; font-variant-numeric:tabular-nums; }
 .live-meeting__controls { display:flex; flex-wrap:wrap; gap:8px; }
+.live-meeting__controls > .menu > .btn { height:100%; }
 .live-meeting__columns { display:grid; grid-template-columns:2fr 1fr; gap:24px; }
 .live-meeting__agenda { list-style:none; padding:0; }
 .live-meeting__agenda li { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:4px; border-bottom:1px solid var(--border); }

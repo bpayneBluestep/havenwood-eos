@@ -19,7 +19,7 @@ import LiveSectionContext, { useLiveSectionContext } from '../meetings/LiveSecti
 const ActiveReviewSection = createContext<{id:string;label?:string;number?:number} | undefined>(undefined)
 const reviewSections = ['segue','scorecard','rocks','headlines','todos','ids','conclude']
 
-function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollActive=true,seedSections=false,onDataLoaded}:{embedded?:boolean;section?:string;sectionLabel?:string;sectionNumber?:number;companyId?:string;pollActive?:boolean;seedSections?:boolean;onDataLoaded?:(data:L10Data)=>void}) {
+function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollActive=true,seedSections=false,onDataLoaded,refreshRevision=0}:{embedded?:boolean;section?:string;sectionLabel?:string;sectionNumber?:number;companyId?:string;pollActive?:boolean;seedSections?:boolean;onDataLoaded?:(data:L10Data)=>void;refreshRevision?:number}) {
   const { company, companies, nameOf } = useApp()
   const [data, setData] = useState<L10Data | null>(null)
   const dataRef=useRef<L10Data|null>(null)
@@ -37,6 +37,7 @@ function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollAc
   }, [company.id,companyId,onDataLoaded])
 
   useEffect(() => { if(!embedded){setData(null);dataRef.current=null;void load()}else if(section!=='vision'&&!data)void load();return()=>{++requestVersion.current} }, [load,embedded,section,data])
+  useEffect(() => { if (refreshRevision) void load() }, [load, refreshRevision])
   // The effect owns the first read. Keep the aggregate refresh slow because
   // section views refresh their own records while the meeting is live.
   useVisiblePolling(load,30000,embedded&&section!=='vision'&&pollActive,false)

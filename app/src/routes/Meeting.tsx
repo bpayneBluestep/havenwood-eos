@@ -158,7 +158,7 @@ export default function Meeting() {
               ))}
             </div>
           </div>
-          <LiveMeetings key={id+date} companyId={meeting.companyId} fixedMeetingTypeId={meeting.meetingTypeId} meetingId={id} date={date} requestedSessionId={requestedSessionId} renderPrivateSection={renderPrivateSection}/>
+          <LiveMeetings key={id+date} companyId={meeting.companyId} fixedMeetingTypeId={meeting.meetingTypeId} meetingId={id} date={date} requestedSessionId={requestedSessionId} renderPrivateSection={renderPrivateSection} privateItemContext={{attendees:occ.attendees,onSaved:loadOcc}}/>
         </>
       )}
 

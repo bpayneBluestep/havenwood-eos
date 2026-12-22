@@ -10,7 +10,7 @@ import {Modal,PersonName} from '../lib/ui'
 import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import type {ReactNode} from 'react'
 import {getLiveSessions,liveSessionAction,getMeetingTypes,sendMeetingPresence} from '../api'
-import type {L10 as L10Data} from '../api'
+import type {L10 as L10Data, PersonRef} from '../api'
 import {useApp} from '../state'
 import {clockText} from './model'
 import {liveSectionMs,liveTotalMs} from '../../../platform/liveSessionModel'
@@ -27,14 +27,16 @@ import './live.css'
 const loadAgenda = () => import('../routes/L10')
 const L10 = lazy(loadAgenda)
 const Issues = lazy(() => import('../routes/Issues'))
+const QuickCreateButtons = lazy(() => import('../components/QuickCreateButtons'))
 
 function MeetingControlIcon({kind}:{kind:'pause'|'play'|'back'|'next'}) {
  return <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">{kind==='pause'?<><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></>:kind==='play'?<path d="M7 4v16l13-8z"/>:kind==='back'?<><rect x="4" y="4" width="3" height="16" rx="1"/><path d="M20 4v16L8 12z"/></>:<><path d="M4 4v16l12-8z"/><rect x="17" y="4" width="3" height="16" rx="1"/></>}</svg>
 }
-export default function LiveMeetings({companyId,meetingId,date,onActiveChange,onPrivateMeetingTypeSelected,renderPrivateSection,fixedMeetingTypeId,requestedSessionId}:{requestedSessionId?:string;fixedMeetingTypeId?:string;companyId:string;meetingId?:string;date?:string;onActiveChange?:(active:boolean)=>void;onPrivateMeetingTypeSelected?:(typeId:string)=>void;renderPrivateSection?:(section:{kind:string;label:string;number:number})=>ReactNode}) {
+export default function LiveMeetings({companyId,meetingId,date,onActiveChange,onPrivateMeetingTypeSelected,renderPrivateSection,fixedMeetingTypeId,requestedSessionId,privateItemContext}:{requestedSessionId?:string;fixedMeetingTypeId?:string;companyId:string;meetingId?:string;date?:string;onActiveChange?:(active:boolean)=>void;onPrivateMeetingTypeSelected?:(typeId:string)=>void;renderPrivateSection?:(section:{kind:string;label:string;number:number})=>ReactNode;privateItemContext?:{attendees:PersonRef[];onSaved:()=>void}}) {
  const {me,liveMeetings,teams,team,company,multiCompany}=useApp()
  const [sessions,setSessions]=useState<LiveSessionView[]>([]),[selected,setSelected]=useState<string|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [meetingData,setMeetingData]=useState<{sessionId:string;data:L10Data}|null>(null)
+ const [itemRevision,setItemRevision]=useState(0)
  const [meetingTypes,setMeetingTypes]=useState<MeetingType[]>(defaultMeetingTypes),[meetingTypeId,setMeetingTypeId]=useState(fixedMeetingTypeId || (meetingId?'one-on-one':'l10')),[teamBusy,setTeamBusy]=useState(false),[showRecaps,setShowRecaps]=useState(false)
  useEffect(()=>{let active=true;void getMeetingTypes(companyId).then(catalog=>{if(active)setMeetingTypes(catalog.types)}).catch(()=>{});return()=>{active=false}},[companyId])
  const [viewedIndex,setViewedIndex]=useState<number|null>(null)
@@ -138,6 +140,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  const agendaView=session && <LiveMeetingAgenda session={session} agenda={agenda} reviewIndex={reviewIndex} busy={busy} serverOffset={offset.current} onSelect={index=>session.canControl?void act('select',session,{index}):setViewedIndex(index)}/>
  const sectionContext=useMemo(()=>({section:currentKind,preloadInactive:!meetingId||!!session?.teamContent}),[currentKind,meetingId,session?.teamContent])
  const privateSectionContent=meetingId&&!session?.teamContent?renderPrivateSection?.({kind:currentKind,label:currentLabel,number:reviewIndex+1}):null
+ const privateScope=meetingId&&date&&!session?.teamContent?{meetingId,occurrenceDate:date}:undefined
 
  return <section className={"live-meetings"+(session?" live-meetings--active":"")} aria-label="Live meetings"><div className="live-meeting-layout"><div className={"card card__body"+(!session?" meeting-lobby":"")}>{!session&&<><div className="meeting-lobby__heading"><div className="meeting-lobby__intro"><span className="meeting-lobby__symbol" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M16 10l5-3v10l-5-3"/><rect x="3" y="6" width="13" height="12" rx="3"/></svg></span><div><h2>Live meetings</h2></div></div></div><div className="meeting-lobby__setup">{!meetingId&&multiCompany&&<label>Team<TeamSelector /></label>}<label>Meeting type<select aria-label="Meeting type" className="select" value={meetingTypeId} disabled={busy||teamBusy} onChange={event=>setMeetingTypeId(event.target.value)}>{types.map(type=><option key={type.id} value={type.id}>{type.name}{!meetingId&&type.scope==='private'?' · Private':''}</option>)}</select></label><div className="meeting-lobby__actions"><div className="meeting-lobby__primary-action">{selectedMeetingType?.scope==='private'&&!meetingId?<><button className="btn btn--primary" disabled={busy||teamBusy||!me.id||!onPrivateMeetingTypeSelected} onClick={()=>onPrivateMeetingTypeSelected?.(selectedMeetingType.id)}>Start private meeting</button><span className="field__hint">Choose attendees, then start now. Only invited people can see it.</span></>:<button className="btn btn--primary" disabled={busy||!me.id||teamBusy||!types.some(type=>type.id===meetingTypeId)} onClick={()=>void act('start',undefined,{meetingTypeId})}>Start a meeting</button>}</div><button className="btn btn--primary meeting-lobby__past" aria-pressed={showRecaps} onClick={()=>setShowRecaps(value=>!value)}>{showRecaps?'Hide past meetings':'Past meetings'}</button></div></div></>}{error&&<p role="alert" className="overdue">{error}</p>}
  {!session?<div className="rows">{teamBusy&&!sessions.some(row=>row.status!=='ended')&&<p className="muted">This team already has a live meeting in progress. Open it from Meetings, or wait for it to end.</p>}{listed.length===0?(showRecaps?<p className="meeting-lobby__empty">No past meetings for this team.</p>:null):listed.map(row=><div className="rowitem" key={row.id}><div className="rowitem__main"><div className="rowitem__title">{row.title} <span className="pill pill--muted">{row.status==='ended'?'Ended':row.status==='paused'?'Paused':'Live'}</span></div><div className="rowitem__meta"><PersonName name={row.hostName} id={row.hostId}/> · {new Date(row.startedAt).toLocaleString()} · {row.participants.length} joined</div></div><button className="btn" disabled={busy} onClick={()=>row.joined||row.status==='ended'?setSelected(row.id):void act('join',row)}>{row.status==='ended'?'View recap':row.joined?'Open meeting':'Join meeting'}</button></div>)}</div>:<>
@@ -161,6 +164,11 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
     <button className="btn live-meeting__icon" aria-label="Next" title="Next section" disabled={busy||!next} onClick={()=>next&&void act('select',session,{index:next.index})}><MeetingControlIcon kind="next"/></button>
    </>}
    {(session.canEnd||session.canControl)&&session.status!=='ended'&&<button className="btn live-meeting__end" aria-label="End meeting" title="End meeting" disabled={busy} onClick={()=>setEndFor(session.id)}>End</button>}
+   {session.joined&&session.status!=='ended'&&(!meetingId||session.teamContent||(privateScope&&privateItemContext))&&<Suspense fallback={null}>
+    <QuickCreateButtons key={session.id} companyId={companyId} meetingMenu meetingScope={privateScope}
+      meetingTeam={privateScope?privateItemContext?.attendees:undefined}
+      onSaved={privateScope?privateItemContext?.onSaved:()=>setItemRevision(value=>value+1)}/>
+   </Suspense>}
   </div>
  {tangentAlert&&<TangentFireworks key={'fireworks-'+tangentAlert.id}/>}
  {tangentAlert&&<div key={'alert-'+tangentAlert.id} className="live-meeting__alert" role="alert" aria-live="assertive"><strong>Tangent called.</strong><PersonName name={tangentAlert.name}/><button className="btn btn--sm" aria-label="Dismiss tangent alert" onClick={()=>setTangentAlert(null)}>Dismiss</button></div>}
@@ -172,7 +180,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  {currentKind==='notes'&&!privateSectionContent&&<div className="card card__body"><h2>{currentLabel}</h2><p className="muted">{active?.prompt || 'Use this time for the discussion.'}</p></div>}
  <Suspense fallback={<p role="status">Loading agenda…</p>}>
  {meetingId&&!session.teamContent?(privateSectionContent??<p className="muted">Review this meeting's {currentLabel.toLowerCase()} using the private follow-ups below.</p>):(!meetingId||session.teamContent)?<>
-  <div hidden={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'}><L10 key={companyId+session.id} companyId={companyId} embedded seedSections onDataLoaded={onMeetingDataLoaded} pollActive={currentKind!=='ids'&&currentKind!=='vision'&&currentKind!=='notes'} section={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'segue':currentKind} sectionLabel={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'Segue':currentLabel} sectionNumber={reviewIndex+1}/></div>
+  <div hidden={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'}><L10 key={companyId+session.id} companyId={companyId} embedded seedSections onDataLoaded={onMeetingDataLoaded} refreshRevision={itemRevision} pollActive={currentKind!=='ids'&&currentKind!=='vision'&&currentKind!=='notes'} section={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'segue':currentKind} sectionLabel={currentKind==='ids'||currentKind==='vision'||currentKind==='notes'?'Segue':currentLabel} sectionNumber={reviewIndex+1}/></div>
   <div hidden={currentKind!=='ids'}>{teamMeetingData&&<Issues key={companyId+session.id} companyId={companyId} embedded headingLabel={currentLabel} initialRows={teamMeetingData.issues}/>}</div>
   <div hidden={currentKind!=='vision'}><L10 key={`vision:${companyId}`} companyId={companyId} embedded section="vision" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/></div>
  </>:currentKind==='rocks'?<L10 companyId={companyId} embedded section="rocks" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/>:currentKind==='vision'?<L10 companyId={companyId} embedded section="vision" sectionLabel={currentLabel} sectionNumber={reviewIndex+1}/>:null}

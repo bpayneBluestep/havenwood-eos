@@ -205,7 +205,9 @@ export function Modal({
  * Ninety leans on right-click hard. An overflow button is the accessible
  * equivalent, and it is where "drop to Issue" lives on every row.
  */
-export function RowMenu({ children, label='Row actions' }: { children: (close: () => void) => ReactNode; label?:string }) {
+export function RowMenu({ children, label='Row actions', buttonText='⋯', buttonClassName='menu__btn' }: {
+  children: (close: () => void) => ReactNode; label?: string; buttonText?: string; buttonClassName?: string
+}) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
@@ -255,7 +257,7 @@ export function RowMenu({ children, label='Row actions' }: { children: (close: (
   }, [open])
 
   return <div className="menu" onClick={event => event.stopPropagation()}>
-    <button ref={button} type="button" className="menu__btn" onClick={event => {event.stopPropagation(); setOpen(value => !value)}} aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined}>⋯</button>
+    <button ref={button} type="button" className={buttonClassName} onClick={event => {event.stopPropagation(); setOpen(value => !value)}} aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined}>{buttonText}</button>
     {open && createPortal(<div id={id} ref={popup} className="menu__pop menu__pop--portal" role="group" aria-label={label} style={position} onClick={event => event.stopPropagation()}>{children(close)}</div>, document.body)}
   </div>
 }
