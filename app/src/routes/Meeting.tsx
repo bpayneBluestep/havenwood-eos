@@ -292,13 +292,34 @@ function HeadHeartHandsCard({occ,onError}:{occ:MeetingOccurrence;onError:(messag
     finally{setBusy(false)}
   }
   const [firstAttendee, secondAttendee] = oneOnOneAttendeeIds(occ, me.id)
+  const renderRating = (key: keyof CheckInRatings) => {
+    const label = key === 'head' ? 'Head' : key === 'heart' ? 'Heart' : 'Hands'
+    return <label className="meeting-checkin__field" key={key}>
+      <span>{label}</span>
+      <select className={`select meeting-checkin__rating meeting-checkin__rating--${ratingTone(ratings[key])}`}
+        aria-label={`${label} rating`} value={ratings[key] ?? ''} disabled={busy}
+        onChange={event => {
+          const value = event.target.value
+          setDraftDirty(true)
+          setRatings(current => ({...current, [key]: value ? Number(value) : null}))
+        }}>
+        <option value="">Not rated</option>
+        {ratingOptions.map(option => <option className={`meeting-checkin__option meeting-checkin__option--${ratingTone(option.value)}`} key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </label>
+  }
   return <section className="meeting-checkin" aria-label="Head, Heart, and Hands check-in">
     <div className="meeting-checkin__intro"><h3>Your check-in</h3><p className="muted">Rate each area from 1 to 5 and add a note about how you are doing. You can enter ratings for an earlier date.</p></div>
     <div className="meeting-checkin__form">
       <label className="meeting-checkin__date"><span>Check-in date</span><input className="input" type="date" max={occ.date} value={entryDate} disabled={busy} onChange={event=>{setDraftDirty(false);setEntryDate(event.target.value||occ.date)}}/></label>
-      {(['head','heart','hands'] as const).map(key=><label className="meeting-checkin__field" key={key}><span>{key==='head'?'Head':key==='heart'?'Heart':'Hands'}</span><select className={`select meeting-checkin__rating meeting-checkin__rating--${ratingTone(ratings[key])}`} aria-label={`${key==='head'?'Head':key==='heart'?'Heart':'Hands'} rating`} value={ratings[key]??''} disabled={busy} onChange={event=>{setDraftDirty(true);setRatings(current=>({...current,[key]:event.target.value?Number(event.target.value):null}))}}><option value="">Not rated</option>{ratingOptions.map(option=><option className={`meeting-checkin__option meeting-checkin__option--${ratingTone(option.value)}`} key={option.value} value={option.value}>{option.label}</option>)}</select></label>)}
+      {renderRating('head')}
+      {renderRating('heart')}
+      <div className="meeting-checkin__hands-save">
+        {renderRating('hands')}
+        <button type="button" className="btn btn--primary" onClick={()=>void save()} disabled={busy||(!hasContent&&!currentSaved)||unchanged}>{busy?'Saving…':currentSaved?'Save changes':'Save check-in'}</button>
+      </div>
       <label className="meeting-checkin__note"><span>How are you doing?</span><VoiceDictationTextarea className="textarea" maxLength={1000} value={note} disabled={busy} onChange={event=>{setDraftDirty(true);setNote(event.target.value)}} placeholder="Add a note for the people in this meeting."/></label>
-      <div className="meeting-checkin__save"><span className="field__hint">{note.length}/1,000</span><button className="btn btn--primary" onClick={()=>void save()} disabled={busy||(!hasContent&&!currentSaved)||unchanged}>{busy?'Saving…':currentSaved?'Save changes':'Save check-in'}</button></div>
+      <span className="field__hint meeting-checkin__note-count">{note.length}/1,000</span>
     </div>
     <MeetingCheckInHistory key={JSON.stringify([firstAttendee, secondAttendee])} occ={occ} rows={rows} firstAttendee={firstAttendee} secondAttendee={secondAttendee}/>
   </section>
