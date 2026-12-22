@@ -611,6 +611,7 @@ describe('permanent and cascaded headlines',()=>{
  const headline={id:'head',body:'Weekly review (PERMANENT AGENDA ITEM)',type:'customer',createdByName:'Owner A',createdAt:'2026-11-12',readDate:null,rev:1,sourceUrl:'https://example.com/report',sourceLabel:'Review report'}
  it('separates permanent review rows and replaces the action menu',async()=>{api.getHeadlines.mockResolvedValue({rows:[headline,{...headline,id:'news',body:'New team news'}]});render(<Headlines/>);const section=await screen.findByLabelText('Permanent headlines');await within(section).findByText('Weekly review');expect(within(section).getByRole('link',{name:'Review report'}).getAttribute('href')).toBe(headline.sourceUrl);expect(screen.queryByRole('button',{name:'Row actions'})).toBeNull();expect(screen.queryByRole('button',{name:'Mark read'})).toBeNull();expect(screen.getAllByRole('button',{name:'Cascade'})).toHaveLength(2)})
  it('publishes a headline to all selected teams from the meeting', async () => {
+  state.current.me.isAdmin = true
   api.getHeadlineCascadeTeams.mockResolvedValue({rows:[{id:'source',name:'Source team'},{id:'second',name:'Second team'},{id:'third',name:'Third team'},{id:'fourth',name:'Fourth team'}]})
   api.cascadeHeadline.mockResolvedValue({id:'copy'})
   render(<Headlines embedded initialRows={[{...headline,type:'customer',archivedAt:null}]}/>)
@@ -621,10 +622,49 @@ describe('permanent and cascaded headlines',()=>{
   expect(publish.disabled).toBe(true)
   await user.click(await dialog.findByRole('checkbox',{name:'Second team'}))
   await user.click(dialog.getByRole('checkbox',{name:'Third team'}))
+  expect(dialog.queryByRole('checkbox',{name:'All teams'})).toBeNull()
   expect(dialog.queryByRole('checkbox',{name:'Source team'})).toBeNull()
   await user.click(publish)
   await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Cascade headline'})).toBeNull())
   expect(api.cascadeHeadline.mock.calls).toEqual([['head','second'],['head','third']])
+ })
+ it('lets a super user with organization access select and publish to every destination team', async () => {
+  state.current.me.isSuper = true
+  state.current.me.isAdmin = true
+  api.getHeadlineCascadeTeams.mockResolvedValue({rows:[
+   {id:'source',name:'Viewed team'},{id:'origin',name:'Originating team'},{id:'second',name:'Second team'},{id:'remote',name:'Another team'},
+  ]})
+  api.getHeadlines.mockResolvedValue({rows:[{...headline,sourceCompanyId:'origin'}]})
+  api.cascadeHeadline.mockResolvedValue({id:'copy'})
+  render(<Headlines/>)
+  const user=userEvent.setup()
+  await user.click(await screen.findByRole('button',{name:'Cascade'}))
+  const dialog=within(screen.getByRole('dialog',{name:'Cascade headline'}))
+  const all=await dialog.findByRole('checkbox',{name:'All teams'}) as HTMLInputElement
+  const second=dialog.getByRole('checkbox',{name:'Second team'}) as HTMLInputElement
+  await user.click(second)
+  expect(all.indeterminate).toBe(true)
+  await user.click(all)
+  expect(all.checked).toBe(true)
+  expect(dialog.queryByRole('checkbox',{name:'Originating team'})).toBeNull()
+  expect((dialog.getByRole('checkbox',{name:'Another team'}) as HTMLInputElement).checked).toBe(true)
+  await user.click(all)
+  const publish=dialog.getByRole('button',{name:'Publish headline'}) as HTMLButtonElement
+  expect(publish.disabled).toBe(true)
+  await user.click(all)
+  await user.click(publish)
+  await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Cascade headline'})).toBeNull())
+  expect(api.cascadeHeadline.mock.calls).toEqual([['head','source'],['head','second'],['head','remote']])
+ })
+ it('keeps All teams hidden for a super user with team-only Cascade access', async () => {
+  state.current.me.isSuper = true
+  api.getHeadlines.mockResolvedValue({rows:[headline]})
+  render(<Headlines/>)
+  const user=userEvent.setup()
+  await user.click(await screen.findByRole('button',{name:'Cascade'}))
+  const dialog=within(screen.getByRole('dialog',{name:'Cascade headline'}))
+  await dialog.findByRole('checkbox',{name:'Second team'})
+  expect(dialog.queryByRole('checkbox',{name:'All teams'})).toBeNull()
  })
  it('keeps only failed teams selected and retries them without republishing successful copies', async () => {
   api.getHeadlines.mockResolvedValue({rows:[headline]})

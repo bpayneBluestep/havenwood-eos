@@ -161,6 +161,8 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
 }
 
 function HeadlineCascadeDialog({headline, companyId, onClose}: {headline: Headline; companyId: string; onClose: () => void}) {
+  const {me} = useApp()
+  const canSelectAll = me.isSuper && me.isAdmin
   const sourceCompanyId = headline.sourceCompanyId || headline.companyId
   const [teams, setTeams] = useState<{id: string; name: string}[] | null>(null)
   const [selected, setSelected] = useState<string[]>([])
@@ -168,24 +170,31 @@ function HeadlineCascadeDialog({headline, companyId, onClose}: {headline: Headli
   const [loadError, setLoadError] = useState('')
   const [failures, setFailures] = useState<{id: string; team: string; message: string}[]>([])
   const [busy, setBusy] = useState(false)
+  const remainingTeams = teams?.filter(team => !published.includes(team.id)) ?? []
+  const selectedTeams = remainingTeams.filter(team => selected.includes(team.id))
+  const allSelected = remainingTeams.length > 0 && selectedTeams.length === remainingTeams.length
 
   useEffect(() => {
     let active = true
     getHeadlineCascadeTeams()
-      .then(({rows}) => { if (active) setTeams(rows.filter(team => team.id !== companyId && team.id !== sourceCompanyId)) })
+      .then(({rows}) => {
+        if (!active) return
+        // The originating team already has the headline. An org-wide cascade
+        // can also reach the team showing a headline shared from another team.
+        const sourceId = sourceCompanyId || companyId
+        setTeams(rows.filter(team => team.id !== sourceId && (canSelectAll || team.id !== companyId)))
+      })
       .catch(error => { if (active) setLoadError(error instanceof Error ? error.message : 'Could not load teams.') })
     return () => { active = false }
-  }, [companyId, sourceCompanyId])
+  }, [canSelectAll, companyId, sourceCompanyId])
 
   const publish = async () => {
-    if (busy || !teams) return
-    const targets = teams.filter(team => selected.includes(team.id))
-    if (!targets.length) return
+    if (busy || !selectedTeams.length) return
     setBusy(true)
     setFailures([])
     const succeeded: string[] = []
     const failed: typeof failures = []
-    for (const team of targets) {
+    for (const team of selectedTeams) {
       try {
         await cascadeHeadline(headline.id, team.id)
         succeeded.push(team.id)
@@ -202,7 +211,7 @@ function HeadlineCascadeDialog({headline, companyId, onClose}: {headline: Headli
 
   return <Modal title="Cascade headline" onClose={() => { if (!busy) onClose() }} footer={<>
     <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
-    <button type="button" className="btn btn--primary" disabled={busy || !selected.length} onClick={() => void publish()}>
+    <button type="button" className="btn btn--primary" disabled={busy || !selectedTeams.length} onClick={() => void publish()}>
       {busy ? 'Publishing…' : 'Publish headline'}
     </button>
   </>}>
@@ -212,6 +221,12 @@ function HeadlineCascadeDialog({headline, companyId, onClose}: {headline: Headli
     {teams?.length === 0 && <p className="muted">No other teams are available.</p>}
     {!!teams?.length && <fieldset className="field team-assignments" disabled={busy}>
       <legend>Teams</legend>
+      {canSelectAll && <label>
+        <input type="checkbox" checked={allSelected} disabled={!remainingTeams.length}
+          ref={input => { if (input) input.indeterminate = selectedTeams.length > 0 && !allSelected }}
+          onChange={event => setSelected(event.target.checked ? remainingTeams.map(team => team.id) : [])}/>
+        <strong>All teams</strong>
+      </label>}
       {teams.map(team => {
         const done = published.includes(team.id)
         return <label key={team.id}>
