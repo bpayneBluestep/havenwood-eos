@@ -12,4 +12,8 @@ export function useLiveSectionActive(section:string):boolean{
 export function useLiveSectionContext(){return useContext(LiveSectionContext)}
 export function useLiveSectionPreload(){return useContext(LiveSectionContext)?.preloadInactive||false}
 
+export function isHeadlinesSection(kind: string | undefined, label: string) {
+ return kind?.toLowerCase() === 'headlines' || label.toLowerCase().includes('headline')
+}
+
 export default LiveSectionContext

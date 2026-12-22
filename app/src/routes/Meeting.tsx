@@ -5,6 +5,7 @@ import {HeadlineForm} from './Headlines'
 import Scorecard from './Scorecard'
 import type {Todo,Headline} from '../api'
 import LiveMeetings from '../meetings/LiveMeetings'
+import {isHeadlinesSection} from '../meetings/LiveSectionContext'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useLocation } from 'react-router-dom'
 import {
@@ -32,6 +33,7 @@ import {getEarlierOneOnOneCheckIns, oneOnOneAttendeeIds} from '../meetings/check
  * it never shows on the company lists or the company L10.
  */
 export default function Meeting() {
+  const {me} = useApp()
   const {id=''}=useParams()
   const query=new URLSearchParams(useLocation().search)
   const requestedSessionId=query.get('session')||undefined
@@ -89,7 +91,7 @@ export default function Meeting() {
     if(!occ)return null
     const sectionKind=kind.toLowerCase(),sectionLabel=label.trim().toLowerCase()
     if(sectionKind==='segue'||sectionLabel.includes('head / heart / hands')||sectionLabel.includes('check-in'))return <HeadHeartHandsCard key={id+date} occ={occ} onError={setErr}/>
-    if(sectionKind==='headlines'||sectionLabel.includes('headline'))return <HeadlinesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
+    if(isHeadlinesSection(kind,label))return <HeadlinesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
     if(sectionKind==='todos'||sectionLabel.includes('action item')||sectionLabel==='to-dos')return <TodosCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
     if(sectionKind==='ids'||sectionKind==='issues'||sectionLabel==='issues')return <Issues key={id+date} embedded companyId={meeting?.companyId} headingLabel={label} initialRows={occ.issues} meetingScope={{meetingId:occ.meeting.id,occurrenceDate:occ.date}} meetingTeam={occ.attendees} onChange={loadOcc}/>
     if(sectionKind==='rocks'||sectionLabel.includes('rock'))return <Rocks key={id+date} embedded companyId={meeting?.companyId} headingLabel={label}/>
@@ -158,7 +160,10 @@ export default function Meeting() {
               ))}
             </div>
           </div>
-          <LiveMeetings key={id+date} companyId={meeting.companyId} fixedMeetingTypeId={meeting.meetingTypeId} meetingId={id} date={date} requestedSessionId={requestedSessionId} renderPrivateSection={renderPrivateSection} privateItemContext={{attendees:occ.attendees,onSaved:loadOcc}}/>
+          <LiveMeetings key={id+date} companyId={meeting.companyId} fixedMeetingTypeId={meeting.meetingTypeId} meetingId={id} date={date} requestedSessionId={requestedSessionId} renderPrivateSection={renderPrivateSection} privateItemContext={{attendees:occ.attendees,onSaved:loadOcc}}
+            peopleReview={occ.meeting.id === id && occ.date === date && !occ.cancelled && occ.attendees.some(person => person.id === me.id)
+              ? <PeopleCard key={`${id}:${date}`} occ={occ} onError={setErr}/>
+              : null}/>
         </>
       )}
 
@@ -431,7 +436,6 @@ function HeadlinesCard({ occ, onChange, onError }: CardProps) {
       </section>
       <div className="card__head headline-ribbon headline-new-ribbon"><h2>New headlines</h2><label className="sort-control">Sort new headlines<select className="select" value={sort} onChange={event=>setSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="owner">Owner A–Z</option><option value="owner-desc">Owner Z–A</option></select></label><button className="btn btn--sm" onClick={()=>setAddingPermanent(false)}>+ Headline</button></div>
       {newRows.length?<div className="card card__body--flush"><div className="rows">{newRows.map(row)}</div></div>:<div className="card"><Empty title="No headlines">News for the people in this meeting.</Empty></div>}
-      <PeopleCard occ={occ} onError={onError}/>
       {addingPermanent!==null&&<Modal title={addingPermanent?'Permanent headline':'New headline'} onClose={()=>setAddingPermanent(null)}><HeadlineForm companyId={occ.meeting.companyId} meetingScope={where(occ)} permanentDefault={addingPermanent} onCancel={()=>setAddingPermanent(null)} onDone={()=>{setAddingPermanent(null);onChange()}}/></Modal>}
       {editingItem&&<Modal title="Edit headline" onClose={()=>setEditingItem(null)}><HeadlineForm initial={editingItem} companyId={occ.meeting.companyId} onCancel={()=>setEditingItem(null)} onDone={()=>{setEditingItem(null);onChange()}}/></Modal>}
       {detail&&<Modal title="Headline details" onClose={()=>setDetail(null)}><p className="muted"><PersonName name={detail.createdByName}/>{detail.createdAt?` · ${fmtDate(detail.createdAt.slice(0,10))}`:''}</p><div className="detail-body">{detail.body}</div>{detail.details&&<section aria-label="Headline detail body"><h3>Details</h3><div className="detail-body" style={{whiteSpace:'pre-wrap'}}>{detail.details}</div></section>}{detail.sourceUrl&&/^https?:\/\//i.test(detail.sourceUrl)&&<a className="btn" href={detail.sourceUrl} target="_blank" rel="noopener noreferrer">{linkLabel(detail)}</a>}{!detail.readOnly&&<button className="btn" onClick={()=>{setEditingItem(detail);setDetail(null)}}>Edit headline</button>}</Modal>}

@@ -84,3 +84,31 @@ it('creates a private issue for the current meeting date with no team sharing by
  await waitFor(()=>expect(onSaved).toHaveBeenCalledTimes(1))
  expect(api.saveIssue).toHaveBeenCalledWith(expect.objectContaining({companyId:'team',meetingId:'private-meeting',occurrenceDate:privateSession.date,assignedTeamIds:[]}))
 })
+
+it.each([
+ {type:'one-on-one',label:'Team updates',kind:'headlines',hasLaterHeadlines:false,showsPeople:true},
+ {type:'one-on-one',label:'Discussion',kind:'notes',hasLaterHeadlines:false,showsPeople:true},
+ {type:'one-on-one',label:'Discussion',kind:'notes',hasLaterHeadlines:true,showsPeople:false},
+ {type:'huddle',label:'Discussion',kind:'notes',hasLaterHeadlines:false,showsPeople:false},
+])('People visibility in a $type with $label and later Headlines $hasLaterHeadlines',async({type,label,kind,hasLaterHeadlines,showsPeople})=>{
+ const privateSession={...session,meetingId:'private-meeting',meetingTypeId:type,activeIndex:0,sections:[
+  {id:'current',label,kind,minutes:5,spentMs:0},
+  ...(hasLaterHeadlines?[{id:'later',label:'Updates',kind:'headlines',minutes:5,spentMs:0}]:[]),
+  {id:'conclusion',label:'Conclusion',kind:'conclude',minutes:5,spentMs:0},
+ ]}
+ api.getMeetingTypes.mockResolvedValue({types:[]})
+ api.getLiveSessions.mockResolvedValue({sessions:[privateSession],serverNow:2000})
+ api.sendMeetingPresence.mockResolvedValue(undefined)
+ render(<MemoryRouter><LiveMeetings companyId="team" meetingId={privateSession.meetingId} date={privateSession.date}
+  fixedMeetingTypeId={type} requestedSessionId={privateSession.id} renderPrivateSection={()=> <p>Current agenda content</p>}
+  peopleReview={<section aria-label="People"><button>+ Person</button></section>}/></MemoryRouter>)
+
+ const content=await screen.findByText('Current agenda content')
+ const people=screen.queryByRole('region',{name:'People'})
+ expect(!!people).toBe(showsPeople)
+ if(people){
+  expect(content.compareDocumentPosition(people) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(within(people).getByRole('button',{name:'+ Person'})).toBeTruthy()
+ }
+ expect(api.liveSessionAction).not.toHaveBeenCalled()
+})
