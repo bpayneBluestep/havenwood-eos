@@ -79,6 +79,12 @@ describe('permanent headline organization', () => {
     expect(labels()).toEqual(['People Risks', 'Team Commitments', 'SLC Updates'])
     await user.selectOptions(screen.getByLabelText('Sort permanent headlines'), 'custom')
     expect(labels()).toEqual(['Team Commitments', 'People Risks', 'SLC Updates'])
+    cleanup()
+    render(<Headlines/>)
+    await screen.findByText('People Risks')
+    await userEvent.setup().selectOptions(screen.getByLabelText('Sort permanent headlines'), 'custom')
+    expect(labels()).toEqual(['Team Commitments', 'People Risks', 'SLC Updates'])
+    expect((rows.find(row => row.id === 'a') as {permanentOrders?: Record<string, number>}).permanentOrders).toEqual({source: 2})
   })
 
   it('groups custom-ordered headlines into collapsible sections', async () => {

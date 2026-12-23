@@ -16,9 +16,9 @@ Order is per viewing team so a headline assigned to more than one team can sit i
 
 `saveHeadline` must accept and persist `permanentOrders`, `permanentGroups`, `permanentOrder`, and `permanentGroup`. Normalize maps with the helpers above. Empty group names clear that team's section. A stale `rev` still rejects the write.
 
-`headlineOf` already returns the full `dataJSON`, so reads include the new fields once they are stored.
+`headlineOf` returns the full `dataJSON`, and `getHeadlines` returns those objects. Reads include the new fields once they are stored. `saveHeadline` merges the layout fields with `permanentHeadlineLayoutFromSave` and writes them through `applyPatch`.
 
-Publish this Traction Maestro change before the SPA that writes those fields. Until then, `saveHeadline` ignores the new keys and the Headlines page reports that the team order was not saved.
+The handler lives in Traction Maestro `draft/scripts/headlinesActions.ts`. A copy of that handler and `scripts/permanentHeadlineOrder.ts` is kept in this repo under `scripts/`. GitHub cannot publish the endpoint. Publish the Traction Maestro change before live save works. Until that publish, the live `saveHeadline` still ignores the new keys and the Headlines page reports that the team order was not saved.
 
 ## Use
 

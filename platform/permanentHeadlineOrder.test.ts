@@ -6,8 +6,10 @@ import {
   knownPermanentGroups,
   movePermanentId,
   normalizePermanentGroup,
+  permanentHeadlineLayoutFromSave,
   permanentLayoutPatch,
   permanentOrderForTeam,
+  readPermanentHeadlineLayout,
   shiftPermanentId,
   sortPermanentHeadlines,
   withTeamPermanentGroup,
@@ -69,5 +71,30 @@ describe('permanent headline order', () => {
     expect(knownPermanentGroups(rows, 'source')).toEqual(['Ops', 'People'])
     expect(normalizePermanentGroup(' Uncategorized ')).toBe('')
     expect(normalizePermanentGroup('  Team   Risks ')).toBe('Team Risks')
+  })
+
+  it('reads back a saved team order and section', () => {
+    const stored = {id: 'a', createdAt: '2026-12-01', permanentOrders: {other: 4}, permanentGroups: {other: 'Ops'}}
+    const saved = permanentHeadlineLayoutFromSave(stored, {
+      permanentOrders: {other: 4, source: 2},
+      permanentGroups: {other: 'Ops', source: 'People'},
+      permanentOrder: 2,
+      permanentGroup: 'People',
+    }, 'source')
+    expect(saved).toEqual({
+      permanentOrders: {other: 4, source: 2},
+      permanentGroups: {other: 'Ops', source: 'People'},
+      permanentOrder: 2,
+      permanentGroup: 'People',
+    })
+    const read = readPermanentHeadlineLayout({...stored, ...saved, body: 'People Risks'})
+    expect(permanentOrderForTeam(read, 'source')).toBe(2)
+    expect(read.permanentGroups).toEqual({other: 'Ops', source: 'People'})
+    const rows = sortPermanentHeadlines([
+      readPermanentHeadlineLayout({id: 'b', createdAt: '2026-12-03', ...permanentHeadlineLayoutFromSave({id: 'b'}, {permanentOrder: 1, permanentGroup: ''}, 'source')}),
+      read,
+    ], 'source')
+    expect(rows.map(item => item.id)).toEqual(['b', 'a'])
+    expect(permanentHeadlineLayoutFromSave(stored, {}, 'source')).toBeNull()
   })
 })

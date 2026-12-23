@@ -126,6 +126,63 @@ export function withTeamPermanentGroup<T extends PermanentHeadlineOrderFields>(r
   return {...row, permanentGroups, permanentGroup: normalized}
 }
 
+export function permanentHeadlineLayoutRequested(input: {
+  permanentOrders?: unknown
+  permanentGroups?: unknown
+  permanentOrder?: unknown
+  permanentGroup?: unknown
+}): boolean {
+  return input.permanentOrders !== undefined || input.permanentGroups !== undefined || input.permanentOrder !== undefined || input.permanentGroup !== undefined
+}
+
+/** Merge a saveHeadline layout write into the stored team maps. Other teams stay unchanged. */
+export function permanentHeadlineLayoutFromSave(
+  current: PermanentHeadlineOrderFields | null | undefined,
+  input: {
+    permanentOrders?: unknown
+    permanentGroups?: unknown
+    permanentOrder?: unknown
+    permanentGroup?: unknown
+  },
+  teamId: string,
+): {
+  permanentOrders: Record<string, number>
+  permanentGroups: Record<string, string>
+  permanentOrder: number | null
+  permanentGroup: string
+} | null {
+  if (!permanentHeadlineLayoutRequested(input)) return null
+  const permanentOrders = {
+    ...normalizePermanentOrderMap(current?.permanentOrders),
+    ...normalizePermanentOrderMap(input.permanentOrders),
+  }
+  const permanentGroups = {
+    ...normalizePermanentGroupMap(current?.permanentGroups),
+    ...normalizePermanentGroupMap(input.permanentGroups),
+  }
+  if (input.permanentOrder !== undefined) {
+    const order = finiteOrder(input.permanentOrder)
+    if (order == null) delete permanentOrders[teamId]
+    else permanentOrders[teamId] = order
+  }
+  if (input.permanentGroup !== undefined) {
+    const group = normalizePermanentGroup(input.permanentGroup)
+    if (group) permanentGroups[teamId] = group
+    else delete permanentGroups[teamId]
+  }
+  return {
+    permanentOrders,
+    permanentGroups,
+    permanentOrder: permanentOrders[teamId] ?? null,
+    permanentGroup: permanentGroups[teamId] || '',
+  }
+}
+
+/** headlineOf returns the stored dataJSON. Layout fields stay on that object. */
+export function readPermanentHeadlineLayout<T extends PermanentHeadlineOrderFields>(row: T): T {
+  return row
+}
+
 export function permanentLayoutPatch(row: PermanentHeadlineOrderFields, teamId: string, order: number, group: string): {
   permanentOrders: Record<string, number>
   permanentGroups: Record<string, string>
