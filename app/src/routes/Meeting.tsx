@@ -2,6 +2,8 @@ import {TodoModal, TodoRow} from './Todos'
 import Issues from './Issues'
 import Rocks from './Rocks'
 import {HeadlineForm} from './Headlines'
+import {PermanentHeadlineOrganizer, PermanentHeadlineSections, PermanentSortOptions, usePermanentHeadlineOrganize} from '../components/PermanentHeadlineOrganize'
+import {applyPermanentLayout, permanentRowsForSort, savePermanentHeadlineLayout} from '../lib/permanentHeadlineLayout'
 import Scorecard from './Scorecard'
 import type {Todo,Headline} from '../api'
 import LiveMeetings from '../meetings/LiveMeetings'
@@ -413,13 +415,27 @@ function HeadlinesCard({ occ, onChange, onError }: CardProps) {
   const [detail,setDetail]=useState<Headline|null>(null)
   const [sort,setSort]=useState('newest')
   const [permanentSort,setPermanentSort]=useState('newest')
+  const [collapsedGroups,setCollapsedGroups]=useState<Record<string,boolean>>({})
+  const [layoutRows,setLayoutRows]=useState<Headline[]|null>(null)
   const mark = async (id: string, read: boolean) => {
     try { await markHeadlineRead([id], read); onChange() } catch (e: any) { onError(e.message) }
   }
-  const isPermanent=(headline:Headline)=>headline.permanent??/PERMANENT AGENDA ITEM/i.test(headline.body)
   const ordered=(rows:Headline[],order:string)=>[...rows].sort((a,b)=>order==='owner'?((a.ownerName||a.createdByName).localeCompare(b.ownerName||b.createdByName)):order==='owner-desc'?((b.ownerName||b.createdByName).localeCompare(a.ownerName||a.createdByName)):order==='oldest'?a.createdAt.localeCompare(b.createdAt):b.createdAt.localeCompare(a.createdAt))
-  const permanentRows=ordered(occ.headlines.filter(isPermanent),permanentSort)
-  const newRows=ordered(occ.headlines.filter(headline=>!isPermanent(headline)),sort)
+  const headlineRows=layoutRows||occ.headlines
+  const permanentRows=permanentRowsForSort(headlineRows, occ.meeting.companyId, permanentSort, ordered)
+  const canOrganize=permanentRows.some(headline=>!headline.readOnly)
+  const saveLayout=async(orderedIds:string[], groups?:Record<string,string>)=>{
+    const previous=headlineRows
+    setPermanentSort('custom')
+    setLayoutRows(applyPermanentLayout(previous, occ.meeting.companyId, orderedIds, groups))
+    try{
+      await savePermanentHeadlineLayout(occ.meeting.companyId, previous, orderedIds, groups)
+      setLayoutRows(null)
+      onChange()
+    }catch(error:any){setLayoutRows(null);onError(error.message||'Could not save the permanent headline order.')}
+  }
+  const organize=usePermanentHeadlineOrganize({teamId:occ.meeting.companyId, rows:headlineRows, displayed:permanentRows, canOrganize, onLayout:saveLayout})
+  const newRows=ordered(headlineRows.filter(headline=>!(headline.permanent??/PERMANENT AGENDA ITEM/i.test(headline.body))),sort)
   const linkLabel=(headline:Headline)=>!headline.sourceLabel?.trim()||headline.sourceLabel.trim().toLowerCase()==='open source'?'Open link':headline.sourceLabel.trim()
   const row=(headline:Headline)=> <div className={'rowitem headline-row rowitem--clickable'+(headline.readDate?' rowitem--done':'')} key={headline.id}>
       <input type="checkbox" aria-label={`${headline.readDate?'Mark unread':'Mark read'}: ${headline.body}`} disabled={!!headline.readOnly} checked={!!headline.readDate} onChange={event=>void mark(headline.id,!event.target.checked)}/>
@@ -431,8 +447,9 @@ function HeadlinesCard({ occ, onChange, onError }: CardProps) {
   return (
     <div>
       <section className="card permanent-headlines" aria-label="Permanent headlines">
-        <div className="card__head headline-ribbon"><h2>Permanent headlines</h2><label className="sort-control">Sort permanent headlines<select className="select" value={permanentSort} onChange={event=>setPermanentSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="owner">Owner A–Z</option><option value="owner-desc">Owner Z–A</option></select></label><button className="btn btn--sm" onClick={()=>setAddingPermanent(true)}>+ Permanent headline</button></div>
-        {permanentRows.length? <div className="card card__body--flush"><div className="rows">{permanentRows.map(row)}</div></div>:<p className="muted">No permanent headlines for this meeting.</p>}
+        <div className="card__head headline-ribbon"><h2>Permanent headlines</h2><label className="sort-control">Sort permanent headlines<select className="select" value={permanentSort} onChange={event=>setPermanentSort(event.target.value)}><PermanentSortOptions authorLabel="Owner" authorValue="owner" authorDescValue="owner-desc"/></select></label><button className="btn btn--sm" onClick={()=>setAddingPermanent(true)}>+ Permanent headline</button></div>
+        {canOrganize&&permanentRows.length>1&&<p className="muted permanent-headline-help">Drag a headline, or use Up and Down, to set a custom order for this team. Choose Custom order to see that saved order.</p>}
+        {permanentRows.length? <div className="card card__body--flush"><div className="rows"><PermanentHeadlineSections teamId={occ.meeting.companyId} rows={permanentRows} custom={permanentSort==='custom'} collapsed={collapsedGroups} onToggle={name=>setCollapsedGroups(current=>({...current,[name]:!current[name]}))} organize={organize} canOrganize={canOrganize} renderRow={(headline,index)=><PermanentHeadlineOrganizer key={headline.id} headline={headline} index={index} total={permanentRows.length} over={organize.overId===headline.id} canOrganize={canOrganize} organize={organize}>{row(headline)}</PermanentHeadlineOrganizer>}/></div></div>:<p className="muted">No permanent headlines for this meeting.</p>}
       </section>
       <div className="card__head headline-ribbon headline-new-ribbon"><h2>New headlines</h2><label className="sort-control">Sort new headlines<select className="select" value={sort} onChange={event=>setSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="owner">Owner A–Z</option><option value="owner-desc">Owner Z–A</option></select></label><button className="btn btn--sm" onClick={()=>setAddingPermanent(false)}>+ Headline</button></div>
       {newRows.length?<div className="card card__body--flush"><div className="rows">{newRows.map(row)}</div></div>:<div className="card"><Empty title="No headlines">News for the people in this meeting.</Empty></div>}

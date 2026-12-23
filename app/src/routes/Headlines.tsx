@@ -15,6 +15,9 @@ import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {useLiveSectionActive,useLiveSectionPreload} from '../meetings/LiveSectionContext'
 import {reconcileRows} from '../lib/reconcileRows'
 import {VoiceDictationInput, VoiceDictationTextarea} from '../components/VoiceDictation'
+import {PermanentHeadlineOrganizer, PermanentHeadlineSections, PermanentSortOptions, usePermanentHeadlineOrganize} from '../components/PermanentHeadlineOrganize'
+import {applyPermanentLayout, permanentRowsForSort, savePermanentHeadlineLayout} from '../lib/permanentHeadlineLayout'
+import {normalizePermanentGroup, permanentGroupForTeam} from '../../../platform/permanentHeadlineOrder'
 
 function headlineLinkLabel(headline:Headline) {
   const label=headline.sourceLabel?.trim()
@@ -47,6 +50,8 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
   const detailsBody=(h:Headline)=>expandedDetails[h.id]&&h.details?<div id={`${detailsPrefix}-${h.id}`} className="headline-details" role="region" aria-label={`Details for ${h.body.slice(0,80)}`}>{h.details}</div>:null
   const [sort, setSort] = useState('newest')
   const [permanentSort,setPermanentSort]=useState('newest')
+  const [collapsedGroups,setCollapsedGroups]=useState<Record<string,boolean>>({})
+  const [savingLayout,setSavingLayout]=useState(false)
   const [dropFor, setDropFor] = useState<Headline | null>(null)
   const requestVersion=useRef(0)
   const sectionActive=useLiveSectionActive('headlines')
@@ -63,12 +68,30 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
   }, [targetCompanyId, unreadOnly])
 
   useEffect(() => { if(!embedded){setRows(peekHeadlines(targetCompanyId, unreadOnly)?.rows||null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows,targetCompanyId,unreadOnly])
-  useVisiblePolling(load,10000,embedded&&sectionActive,!initialRows)
+  useVisiblePolling(load,10000,embedded&&sectionActive&&!savingLayout,!initialRows)
 
   const unread = rows ? rows.filter(r => !r.readDate) : []
   const ordered=(order:string)=>[...(rows||[])].sort((a,b)=>order === 'author' ? compareNames(a.createdByName, b.createdByName) : order === 'author-desc' ? compareNames(b.createdByName, a.createdByName) : compareDates(a.createdAt, b.createdAt, order === 'newest'))
   const visible=ordered(sort)
-  const permanentRows=ordered(permanentSort).filter(h=>h.permanent??/PERMANENT AGENDA ITEM/i.test(h.body))
+  const sortPermanentFallback=(list:Headline[], order:string)=>[...list].sort((a,b)=>order === 'author' ? compareNames(a.createdByName, b.createdByName) : order === 'author-desc' ? compareNames(b.createdByName, a.createdByName) : compareDates(a.createdAt, b.createdAt, order === 'newest'))
+  const permanentRows=permanentRowsForSort(rows||[], targetCompanyId, permanentSort, sortPermanentFallback)
+  const canOrganize=permanentRows.some(h=>!h.readOnly)
+  const saveLayout=async(orderedIds:string[], groups?:Record<string,string>)=>{
+    if(!rows)return
+    const previous=rows
+    setSavingLayout(true);setErr(null);setPermanentSort('custom')
+    setRows(applyPermanentLayout(rows, targetCompanyId, orderedIds, groups))
+    try{
+      await savePermanentHeadlineLayout(targetCompanyId, previous, orderedIds, groups)
+      const result=await getHeadlines(targetCompanyId, unreadOnly)
+      setRows(result.rows)
+      const saved=permanentRowsForSort(result.rows, targetCompanyId, 'custom', sortPermanentFallback).filter(h=>!h.readOnly).map(h=>h.id)
+      const expected=orderedIds.filter(id=>!previous.find(row=>row.id===id)?.readOnly)
+      if(expected.some((id,index)=>saved[index]!==id))throw Error('The team order was not saved. Reload and try again.')
+    }catch(error:any){setRows(previous);setErr(error.message||'Could not save the permanent headline order.')}
+    finally{setSavingLayout(false)}
+  }
+  const organize=usePermanentHeadlineOrganize({teamId:targetCompanyId, rows:rows||[], displayed:permanentRows, canOrganize, onLayout:saveLayout})
 
   return (
     <div className={embedded?"meeting-headlines":"page"}>
@@ -90,14 +113,19 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
       <ErrorBanner error={err} onDismiss={() => setErr(null)} />
 
       <section className="card permanent-headlines" aria-label="Permanent headlines">
-        <div className="card__head headline-ribbon"><h2>Permanent headlines</h2><label className="sort-control">Sort permanent headlines<select className="select" value={permanentSort} onChange={event=>setPermanentSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="author">Author A–Z</option><option value="author-desc">Author Z–A</option></select></label><button className="btn btn--sm" onClick={()=>{setPermanentNew(true);setAdding(true)}}>+ Permanent headline</button></div>
-        {permanentRows.map(h=><Fragment key={h.id}><div className="permanent-headline rowitem--clickable" {...rowEditor(()=>setEditing(h),!!h.readOnly)}>
+        <div className="card__head headline-ribbon"><h2>Permanent headlines</h2><label className="sort-control">Sort permanent headlines<select className="select" value={permanentSort} onChange={event=>setPermanentSort(event.target.value)}><PermanentSortOptions/></select></label><button className="btn btn--sm" onClick={()=>{setPermanentNew(true);setAdding(true)}}>+ Permanent headline</button></div>
+        {canOrganize&&permanentRows.length>1&&<p className="muted permanent-headline-help">Drag a headline, or use Up and Down, to set a custom order for this team. Choose Custom order to see that saved order. Set a Section to group headlines.</p>}
+        <PermanentHeadlineSections teamId={targetCompanyId} rows={permanentRows} custom={permanentSort==='custom'} collapsed={collapsedGroups} onToggle={name=>setCollapsedGroups(current=>({...current,[name]:!current[name]}))} organize={organize} canOrganize={canOrganize} renderRow={(h,index)=><Fragment key={h.id}><PermanentHeadlineOrganizer headline={h} index={index} total={permanentRows.length} over={organize.overId===h.id} canOrganize={canOrganize} organize={organize}><div className="permanent-headline rowitem--clickable" {...rowEditor(()=>setEditing(h),!!h.readOnly)}>
           <input type="checkbox" aria-label={`Reviewed: ${h.body}`} checked={!!checked[h.id]} onChange={async event=>{const complete=event.target.checked;try{await reviewMeetingHeadline(h.id,complete);setChecked(current=>({...current,[h.id]:complete}))}catch(error:any){setErr(error.message)}}}/>
           <button className="rowitem__title-link" title={h.body} onClick={()=>h.readOnly?setDetail(h):setEditing(h)}>{h.body.split(/\r?\n/)[0].replace(/\s*\(PERMANENT AGENDA ITEM\)/ig,'')}</button>
+          {!h.readOnly&&<select className="select permanent-headline-group" aria-label={`Section for ${h.body.split(/\r?\n/)[0].replace(/\s*\(PERMANENT AGENDA ITEM\)/ig,'')}`} value={permanentGroupForTeam(h,targetCompanyId)} disabled={savingLayout} onClick={event=>event.stopPropagation()} onChange={event=>{const group=normalizePermanentGroup(event.target.value);void saveLayout(permanentRows.map(row=>row.id),{[h.id]:group})}}>
+            <option value="">Uncategorized</option>
+            {organize.groups.map(group=><option key={group} value={group}>{group}</option>)}
+          </select>}
           {detailToggle(h)}
           {h.sourceUrl&&/^https?:\/\//i.test(h.sourceUrl)&&<a className="btn btn--sm" href={h.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={event=>event.stopPropagation()}>{headlineLinkLabel(h)}</a>}
           <button className="btn btn--sm" onClick={()=>setDropFor(h)}>Drop to Issues</button><button className="btn btn--sm" onClick={()=>setCascadeFor(h)}>Cascade</button>
-        </div>{detailsBody(h)}</Fragment>)}
+        </div></PermanentHeadlineOrganizer>{detailsBody(h)}</Fragment>}/>
         {rows&&!rows.some(h=>h.permanent??/PERMANENT AGENDA ITEM/i.test(h.body))&&<p className="muted">Add recurring review items and source links here.</p>}
       </section>
       <div className="card__head headline-ribbon headline-new-ribbon"><h2>New headlines</h2><label className="sort-control">Sort new headlines<select className="select" value={sort} onChange={event=>setSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="author">Author A–Z</option><option value="author-desc">Author Z–A</option></select></label><button className="btn btn--sm" aria-label="Add new headline" onClick={()=>{setPermanentNew(false);setAdding(true)}}>+ Headline</button></div>
@@ -259,6 +287,7 @@ export function HeadlineForm({
   const privateMeetingScope=meetingScope||(initial?.meetingId?{meetingId:initial.meetingId,occurrenceDate:initial.occurrenceDate||''}:undefined)
   const [assignedTeamIds, setAssignedTeamIds] = useState<string[] | undefined>(initial?.assignedTeamIds ?? (privateMeetingScope?[]:[companyId]))
   const [permanent,setPermanent]=useState(initial?.permanent??permanentDefault)
+  const [permanentGroup,setPermanentGroup]=useState(permanentGroupForTeam(initial||{id:''}, companyId))
   const [recurring,setRecurring]=useState(!!initial?.recurrence)
   const [recurrence,setRecurrence]=useState<ItemRecurrence|null>(initial?.recurrence||null)
   const [sourceUrl,setSourceUrl]=useState(initial?.sourceUrl||'')
@@ -275,7 +304,7 @@ export function HeadlineForm({
       let schedule: ItemRecurrence | null = null
       try { schedule = recurrencePayload(recurring, recurrence) }
       catch (error: any) { setErr(error.message || 'Check the recurrence settings.'); setBusy(false); return }
-      await saveHeadline({ companyId, id:initial?.id,rev:initial?.rev,body: body.trim(), details, type, permanent, recurrence: schedule, sourceUrl,sourceLabel,ownerId,ownerName,...(privateMeetingScope?privateMeetingScope:{}),...(!privateMeetingScope||itemTeamMapping?{assignedTeamIds}:{}) }); setBody(''); onDone()
+      await saveHeadline({ companyId, id:initial?.id,rev:initial?.rev,body: body.trim(), details, type, permanent, recurrence: schedule, sourceUrl,sourceLabel,ownerId,ownerName,...(permanent?{permanentGroup:normalizePermanentGroup(permanentGroup),permanentGroups:{...(initial?.permanentGroups||{}),[companyId]:normalizePermanentGroup(permanentGroup)}}:{}),...(privateMeetingScope?privateMeetingScope:{}),...(!privateMeetingScope||itemTeamMapping?{assignedTeamIds}:{}) }); setBody(''); onDone()
     }
     catch (e: any) { setErr(e.message); }
     finally { setBusy(false) }
@@ -297,6 +326,7 @@ export function HeadlineForm({
       {(!privateMeetingScope||itemTeamMapping) && <AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy} allowEmpty={!!privateMeetingScope} description={privateMeetingScope?'Leave all teams unchecked to keep this headline private to the meeting. Selected teams can see it as a read-only headline without meeting details.':undefined} />}
       <label className="field">Owner<OwnerPicker team={people} value={ownerId} valueName={ownerName} onChange={(id,name)=>{setOwnerId(id);setOwnerName(name)}}/></label>
       <label className="field"><span><input type="checkbox" checked={permanent} onChange={event=>setPermanent(event.target.checked)}/> Permanent review item</span></label>
+      {permanent&&<label className="field">Section<VoiceDictationInput className="input" aria-label="Section" value={permanentGroup} onChange={event=>setPermanentGroup(event.target.value)} maxLength={40} placeholder="Optional group, such as People or Ops"/><span className="field__hint">Permanent headlines with the same section appear together in Custom order.</span></label>}
       <CadenceBuilder enabled={recurring} value={recurrence} onEnabledChange={setRecurring} onChange={setRecurrence}/>
       <label className="field">Source URL<VoiceDictationInput className="input" type="url" placeholder="https://" value={sourceUrl} onChange={event=>setSourceUrl(event.target.value)}/></label>
       <label className="field">Link button label<VoiceDictationInput className="input" value={sourceLabel} onChange={event=>setSourceLabel(event.target.value)} maxLength={60}/></label>

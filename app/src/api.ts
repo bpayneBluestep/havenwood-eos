@@ -452,6 +452,10 @@ export interface Headline {
   assignedTeamIds?: string[]
   details?: string
   permanent?: boolean
+  permanentOrder?: number
+  permanentGroup?: string
+  permanentOrders?: Record<string, number>
+  permanentGroups?: Record<string, string>
   recurrence?: import('../../platform/itemRecurrence').ItemRecurrence | null
   sourceUrl?: string
   sourceLabel?: string
