@@ -101,9 +101,6 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows,meet
               <span>Solve: Assign an action item with a clear objective and deadline</span>
             </p>
           </div>
-          <div className="page__sub">
-            Drag to reorder. Select a sort button; click it again to reverse the order.
-          </div>
         </div>
         <div className="page__actions">          <div className="seg" role="group" aria-label="Term">
             <button aria-pressed={term === 'short'} onClick={() => setTerm('short')}>Short-term</button>

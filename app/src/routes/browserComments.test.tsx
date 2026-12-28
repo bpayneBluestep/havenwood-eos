@@ -45,6 +45,7 @@ describe('issue browser comments',()=>{
   expect(screen.getByText('Issue: Identify the root issue')).toBeTruthy()
   expect(screen.getByText('Discuss: Discuss who should be responsible and what should be done')).toBeTruthy()
   expect(screen.getByText('Solve: Assign an action item with a clear objective and deadline')).toBeTruthy()
+  expect(screen.queryByText(/Drag to reorder\. Select a sort button/)).toBeNull()
  })
  it('edits text in the row and saves with the original revision',async()=>{
   render(<Issues/>);const user=userEvent.setup();await screen.findByRole('button',{name:'Edit issue Zulu issue'});await user.click(screen.getAllByRole('button',{name:'Row actions'})[0]);await user.click(screen.getByRole('button',{name:'Edit inline'}))
