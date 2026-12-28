@@ -879,7 +879,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .meeting-checkin__badge { border:1px solid var(--border); border-radius:4px; padding:2px 7px; font-size:11px; font-weight:650; }
 .meeting-checkin__badge--empty,.meeting-checkin__rating--empty { background:var(--panel-2); color:var(--muted); }
 .meeting-checkin__person p { margin:6px 0 0; white-space:pre-wrap; }
-.meeting-people { overflow:hidden; }
+.meeting-people { margin-top:20px; overflow:hidden; }
 .meeting-people__prompt { margin:0; padding:12px 14px; border-bottom:1px solid var(--border); }
 .meeting-people__rows { display:flex; flex-direction:column; }
 .meeting-people__row { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:12px 14px; border-bottom:1px solid var(--border); }

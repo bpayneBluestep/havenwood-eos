@@ -87,8 +87,9 @@ it('creates a private issue for the current meeting date with no team sharing by
 
 it.each([
  {type:'one-on-one',label:'Team updates',kind:'headlines',hasLaterHeadlines:false,showsPeople:true},
- {type:'one-on-one',label:'Discussion',kind:'notes',hasLaterHeadlines:false,showsPeople:true},
+ {type:'one-on-one',label:'Discussion',kind:'notes',hasLaterHeadlines:false,showsPeople:false},
  {type:'one-on-one',label:'Discussion',kind:'notes',hasLaterHeadlines:true,showsPeople:false},
+ {type:'one-on-one',label:'Conclusion',kind:'conclude',hasLaterHeadlines:false,showsPeople:false},
  {type:'huddle',label:'Discussion',kind:'notes',hasLaterHeadlines:false,showsPeople:false},
  {type:'l10',label:'Headlines',kind:'headlines',hasLaterHeadlines:false,showsPeople:false},
 ])('People visibility in a $type with $label and later Headlines $hasLaterHeadlines',async({type,label,kind,hasLaterHeadlines,showsPeople})=>{
@@ -108,10 +109,24 @@ it.each([
  const people=screen.queryByRole('region',{name:'People'})
  expect(!!people).toBe(showsPeople)
  if(people){
+  expect(content.closest('.live-meeting__content')?.contains(people)).toBe(true)
   expect(content.compareDocumentPosition(people) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(within(people).getByRole('button',{name:'+ Person'})).toBeTruthy()
  }
  expect(api.liveSessionAction).not.toHaveBeenCalled()
+})
+
+it('does not show People in an ended one-on-one recap',async()=>{
+ const ended:LiveSessionView={...session,meetingId:'private-meeting',meetingTypeId:'one-on-one',status:'ended',endedAt:2000}
+ api.getMeetingTypes.mockResolvedValue({types:[]})
+ api.getLiveSessions.mockResolvedValue({sessions:[ended],serverNow:2000})
+ render(<MemoryRouter><LiveMeetings companyId="team" meetingId={ended.meetingId} date={ended.date}
+  requestedSessionId={ended.id} renderPrivateSection={({label})=><p>{label} content</p>}
+  peopleReview={<section aria-label="People"><button>+ Person</button></section>}/></MemoryRouter>)
+
+ await screen.findByText('Conclusion content')
+ expect(screen.getByRole('heading',{name:'Participants'})).toBeTruthy()
+ expect(screen.queryByRole('region',{name:'People'})).toBeNull()
 })
 
 it('does not show People during Tactical Headlines',async()=>{
