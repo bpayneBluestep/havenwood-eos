@@ -154,6 +154,7 @@ export default function Headlines({embedded=false,companyId,initialRows}:{embedd
         <DropToIssueModal
           origin={{ kind: 'headline', id: dropFor.id, label: dropFor.body }}
           suggestedTitle={dropFor.body}
+          scope={{companyId: targetCompanyId}}
           onClose={() => setDropFor(null)}
         />
       )}

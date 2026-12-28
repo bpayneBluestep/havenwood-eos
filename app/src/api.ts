@@ -605,7 +605,7 @@ export const solveIssue = (id: string, solution: string, rev: number): Promise<I
 
 export const archiveIssues = (ids: string[]): Promise<{ archived: number }> => post('archiveIssues', { ids })
 
-export const dropToIssue = (fields: { companyId: string; title: string; origin?: Origin; description?: string; term?: string; priority?: number }): Promise<Issue> =>
+export const dropToIssue = (fields: { companyId: string; meetingId?: string; occurrenceDate?: string; title: string; origin?: Origin; description?: string; term?: string; priority?: number }): Promise<Issue> =>
   post('dropToIssue', fields)
 
 export const getTodos = (companyId: string, mine = false, status?: string, trackRecordRange:import('../../platform/todoTrackRecord').TrackRecordRange='3m',meetingReview=false): Promise<{ rows: Todo[]; trackRecord?:{asOf:string;rows:import('../../platform/todoTrackRecord').TrackRecordRow[]} }> =>

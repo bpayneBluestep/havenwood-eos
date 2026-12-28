@@ -13,10 +13,11 @@ import {VoiceDictationInput, VoiceDictationTextarea} from './VoiceDictation'
  * L10 work at all. One component, used everywhere, so it behaves identically.
  */
 export function DropToIssueModal({
-  origin, suggestedTitle, onClose, onDone,
+  origin, suggestedTitle, scope, onClose, onDone,
 }: {
   origin: Origin
   suggestedTitle: string
+  scope?: {companyId: string; meetingId?: string; occurrenceDate?: string}
   onClose: () => void
   onDone?: () => void
 }) {
@@ -32,7 +33,7 @@ export function DropToIssueModal({
     if (!title.trim()) { setErr('An issue needs a title.'); return }
     setBusy(true); setErr(null)
     try {
-      await dropToIssue({ companyId: company.id, title: title.trim(), description, term, priority, origin })
+      await dropToIssue({ ...(scope ?? {companyId: company.id}), title: title.trim(), description, term, priority, origin })
       onDone?.()
       onClose()
     } catch (e: any) {
@@ -79,7 +80,7 @@ export function DropToIssueModal({
         <div className="field">
           <label htmlFor="dti-term">List</label>
           <select id="dti-term" className="select" value={term} onChange={e => setTerm(e.target.value as any)}>
-            <option value="short">Short-term (this quarter's Tactical meeting)</option>
+            <option value="short">{scope?.meetingId ? 'Short-term' : "Short-term (this quarter's Tactical meeting)"}</option>
             <option value="long">Long-term (the parking lot)</option>
           </select>
         </div>

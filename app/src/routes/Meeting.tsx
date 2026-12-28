@@ -2,6 +2,7 @@ import {TodoModal, TodoRow} from './Todos'
 import Issues from './Issues'
 import Rocks from './Rocks'
 import {HeadlineForm} from './Headlines'
+import {DropToIssueModal} from '../components/DropToIssue'
 import Scorecard from './Scorecard'
 import type {Todo,Headline} from '../api'
 import LiveMeetings from '../meetings/LiveMeetings'
@@ -410,6 +411,7 @@ function TodosCard({ occ, onChange, onError }: CardProps) {
 
 function HeadlinesCard({ occ, onChange, onError }: CardProps) {
   const [editingItem,setEditingItem]=useState<Headline|null>(null)
+  const [dropFor,setDropFor]=useState<Headline|null>(null)
   const [addingPermanent,setAddingPermanent]=useState<boolean|null>(null)
   const [detail,setDetail]=useState<Headline|null>(null)
   const [sort,setSort]=useState('newest')
@@ -427,7 +429,11 @@ function HeadlinesCard({ occ, onChange, onError }: CardProps) {
     <div className="rowitem__owner"><Avatar name={headline.ownerName||headline.createdByName} id={headline.ownerId||headline.createdByName} sm/><PersonName name={headline.ownerName||headline.createdByName} id={headline.ownerId}/></div>
     <time className="headline-date muted" dateTime={headline.createdAt?.slice(0,10)}>{headline.createdAt?fmtDate(headline.createdAt.slice(0,10)):'—'}</time>
     <div className="rowitem__main"><div className="rowitem__title"><button type="button" className="rowitem__title-link headline-preview" onClick={()=>setDetail(headline)}>{headline.body}</button></div></div>
-    <div className="rowitem__end">{headline.sourceUrl&&/^https?:\/\//i.test(headline.sourceUrl)&&<a className="btn btn--sm" href={headline.sourceUrl} target="_blank" rel="noopener noreferrer">{linkLabel(headline)}</a>}<button className="btn btn--sm" disabled={!!headline.readOnly} onClick={()=>setEditingItem(headline)}>Edit</button></div>
+    <div className="rowitem__end">
+      {headline.sourceUrl&&/^https?:\/\//i.test(headline.sourceUrl)&&<a className="btn btn--sm" href={headline.sourceUrl} target="_blank" rel="noopener noreferrer">{linkLabel(headline)}</a>}
+      {!headline.readOnly&&!occ.cancelled&&!occ.meeting.archivedAt&&<button className="btn btn--sm" onClick={()=>setDropFor(headline)}>Drop to Issues</button>}
+      <button className="btn btn--sm" disabled={!!headline.readOnly} onClick={()=>setEditingItem(headline)}>Edit</button>
+    </div>
   </div>
   return (
     <div>
@@ -439,6 +445,7 @@ function HeadlinesCard({ occ, onChange, onError }: CardProps) {
       {newRows.length?<div className="card card__body--flush"><div className="rows">{newRows.map(row)}</div></div>:<div className="card"><Empty title="No headlines">News for the people in this meeting.</Empty></div>}
       {addingPermanent!==null&&<Modal title={addingPermanent?'Permanent headline':'New headline'} onClose={()=>setAddingPermanent(null)}><HeadlineForm companyId={occ.meeting.companyId} meetingScope={where(occ)} permanentDefault={addingPermanent} onCancel={()=>setAddingPermanent(null)} onDone={()=>{setAddingPermanent(null);onChange()}}/></Modal>}
       {editingItem&&<Modal title="Edit headline" onClose={()=>setEditingItem(null)}><HeadlineForm initial={editingItem} companyId={occ.meeting.companyId} onCancel={()=>setEditingItem(null)} onDone={()=>{setEditingItem(null);onChange()}}/></Modal>}
+      {dropFor&&<DropToIssueModal origin={{kind:'headline',id:dropFor.id,label:dropFor.body}} suggestedTitle={dropFor.body} scope={where(occ)} onClose={()=>setDropFor(null)} onDone={onChange}/>}
       {detail&&<Modal title="Headline details" onClose={()=>setDetail(null)}><p className="muted"><PersonName name={detail.createdByName}/>{detail.createdAt?` · ${fmtDate(detail.createdAt.slice(0,10))}`:''}</p><div className="detail-body">{detail.body}</div>{detail.details&&<section aria-label="Headline detail body"><h3>Details</h3><div className="detail-body" style={{whiteSpace:'pre-wrap'}}>{detail.details}</div></section>}{detail.sourceUrl&&/^https?:\/\//i.test(detail.sourceUrl)&&<a className="btn" href={detail.sourceUrl} target="_blank" rel="noopener noreferrer">{linkLabel(detail)}</a>}{!detail.readOnly&&<button className="btn" onClick={()=>{setEditingItem(detail);setDetail(null)}}>Edit headline</button>}</Modal>}
     </div>
   )
