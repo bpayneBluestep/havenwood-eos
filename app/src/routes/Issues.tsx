@@ -93,7 +93,14 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows,meet
     <div className={embedded ? 'meeting-issues' : 'page'}>
       <div className="page__head">
         <div>
-          <div className="issues-heading">{embedded ? <h2>{headingLabel}</h2> : <h1>Issues</h1>}<p className="ids-guide">IDS: Identify the root issue · Discuss openly · Solve with an action and owner.</p></div>
+          <div className="issues-heading">
+            {embedded ? <h2>{headingLabel}</h2> : <h1>Issues</h1>}
+            <p className="ids-guide">
+              <span>Issue: Identify the root issue</span><br/>
+              <span>Discuss: Discuss who should be responsible and what should be done</span><br/>
+              <span>Solve: Assign an action item with a clear objective and deadline</span>
+            </p>
+          </div>
           <div className="page__sub">
             Drag to reorder. Select a sort button; click it again to reverse the order.
           </div>
@@ -190,6 +197,7 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows,meet
                 {inlineId === issue.id && !issue.readOnly ? <IssueInlineEditor issue={issue} companyId={targetCompanyId} team={targetTeam} meetingScope={meetingScope} onCancel={() => setInlineId(null)} onSaved={() => {setInlineId(null); refresh()}}/> : <>
                   <div className="rowitem__title">
                     {issue.readOnly ? issue.title : <button type="button" className="rowitem__title-link" aria-label={`Edit issue ${issue.title}`} onClick={() => setEditing(issue)}>{issue.title}</button>}<FollowupContext hideOwner item={issue}/>
+                    {issue.readOnly && <span className="pill pill--muted" title="Edit this issue in the original meeting if you have access.">Read only</span>}
                     {issue.recurrence && <span className="pill pill--muted" title={recurrenceLabel(issue.recurrence)}>{recurrenceLabel(issue.recurrence)}</span>}
                     {issue.origin && issue.origin.kind !== 'manual' && (
                       <span className="pill pill--muted" title={issue.origin.label}>

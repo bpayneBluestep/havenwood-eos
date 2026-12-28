@@ -3,7 +3,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {act,cleanup,render,screen,within,waitFor,fireEvent} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {ApiError,type Issue,type Rock,type Measurable} from '../api'
-const api=vi.hoisted(()=>({sendMeetingPresence:vi.fn(),markHeadlineRead:vi.fn(),saveMilestone:vi.fn(),getLiveMeetingDirectory:vi.fn(),getIssues:vi.fn(),saveIssue:vi.fn(),getRocks:vi.fn(),getRocksBoard:vi.fn(),archiveRock:vi.fn(),moveRockQuarter:vi.fn(),saveRock:vi.fn(),saveScorecardSections:vi.fn(),getScorecard:vi.fn(),saveMeasurable:vi.fn(),setScore:vi.fn(),getLiveSessions:vi.fn(),liveSessionAction:vi.fn(),getHeadlineCascadeTeams:vi.fn(),getHeadlines:vi.fn(),saveHeadline:vi.fn(),cascadeHeadline:vi.fn(),getTodos:vi.fn(),getMy90:vi.fn(),saveMeeting:vi.fn(),getL10:vi.fn(),getMeetings:vi.fn(),getMeetingTypes:vi.fn(),organizationMeetingTemplates:vi.fn(),saveOrganizationMeetingTemplates:vi.fn(),adminMeetingTypes:vi.fn(),adminSaveMeetingTypes:vi.fn()}))
+const api=vi.hoisted(()=>({sendMeetingPresence:vi.fn(),markHeadlineRead:vi.fn(),saveMilestone:vi.fn(),getLiveMeetingDirectory:vi.fn(),getIssues:vi.fn(),saveIssue:vi.fn(),solveIssue:vi.fn(),getRocks:vi.fn(),getRocksBoard:vi.fn(),archiveRock:vi.fn(),moveRockQuarter:vi.fn(),saveRock:vi.fn(),saveScorecardSections:vi.fn(),getScorecard:vi.fn(),saveMeasurable:vi.fn(),setScore:vi.fn(),getLiveSessions:vi.fn(),liveSessionAction:vi.fn(),getHeadlineCascadeTeams:vi.fn(),getHeadlines:vi.fn(),saveHeadline:vi.fn(),cascadeHeadline:vi.fn(),getTodos:vi.fn(),getMy90:vi.fn(),saveMeeting:vi.fn(),getL10:vi.fn(),getMeetings:vi.fn(),getMeetingTypes:vi.fn(),organizationMeetingTemplates:vi.fn(),saveOrganizationMeetingTemplates:vi.fn(),adminMeetingTypes:vi.fn(),adminSaveMeetingTypes:vi.fn()}))
 const state=vi.hoisted(()=>({current:{} as any}))
 vi.mock('../api',async()=>({...await vi.importActual('../api'),...api}))
 vi.mock('../state',()=>({useApp:()=>state.current}))
@@ -40,6 +40,12 @@ beforeEach(()=>{
 })
 afterEach(cleanup)
 describe('issue browser comments',()=>{
+ it('shows the three Issue, Discuss, and Solve instructions in the meeting view',()=>{
+  render(<Issues embedded initialRows={[]}/>)
+  expect(screen.getByText('Issue: Identify the root issue')).toBeTruthy()
+  expect(screen.getByText('Discuss: Discuss who should be responsible and what should be done')).toBeTruthy()
+  expect(screen.getByText('Solve: Assign an action item with a clear objective and deadline')).toBeTruthy()
+ })
  it('edits text in the row and saves with the original revision',async()=>{
   render(<Issues/>);const user=userEvent.setup();await screen.findByRole('button',{name:'Edit issue Zulu issue'});await user.click(screen.getAllByRole('button',{name:'Row actions'})[0]);await user.click(screen.getByRole('button',{name:'Edit inline'}))
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -59,7 +65,7 @@ describe('issue browser comments',()=>{
   render(<Issues/>);const user=userEvent.setup();await screen.findByRole('button',{name:'Edit issue Zulu issue'});await user.click(screen.getAllByRole('button',{name:'Row actions'})[0]);await user.click(screen.getByRole('button',{name:'Edit inline'}));await user.click(screen.getByRole('button',{name:'Cancel'}));expect(api.saveIssue).not.toHaveBeenCalled();expect(screen.queryByRole('form')).toBeNull()
  })
  it('puts details in the action column and uses the Solved label',async()=>{
-  render(<Issues/>);await screen.findByRole('button',{name:'Edit issue Zulu issue'});const details=screen.getAllByRole('button',{name:'Show details'})[0];expect(details.closest('.issue-actions')).not.toBeNull();expect(screen.getAllByRole('button',{name:'Solved'})).toHaveLength(2);expect(screen.getByText(/IDS: Identify/)).toBeTruthy()
+  render(<Issues/>);await screen.findByRole('button',{name:'Edit issue Zulu issue'});const details=screen.getAllByRole('button',{name:'Show details'})[0];expect(details.closest('.issue-actions')).not.toBeNull();expect(screen.getAllByRole('button',{name:'Solved'})).toHaveLength(2);expect(screen.getByText('Issue: Identify the root issue')).toBeTruthy()
  })
  it('filters by person and reverses name and creation-date sorting with buttons',async()=>{
   render(<Issues/>);await screen.findByRole('button',{name:'Edit issue Zulu issue'});const user=userEvent.setup();const controls=within(within(screen.getByRole('region',{name:'New issues'})).getByRole('group',{name:'Sort issues'}));expect(controls.getAllByRole('button')).toHaveLength(3);expect(controls.queryByRole('combobox')).toBeNull()
@@ -71,7 +77,31 @@ describe('issue browser comments',()=>{
   api.getIssues.mockResolvedValue({rows:[{...baseIssue,id:'low',title:'Low importance',priority:1},baseIssue,{...baseIssue,id:'none',title:'Unranked issue',priority:null}]});render(<Issues/>);await screen.findByRole('button',{name:'Edit issue Zulu issue'});const user=userEvent.setup();const controls=within(within(screen.getByRole('region',{name:'New issues'})).getByRole('group',{name:'Sort issues'}));expect(screen.getAllByRole('button',{name:/Edit issue/}).map(button=>button.textContent)).toEqual(['Zulu issue','Low importance','Unranked issue']);await user.click(controls.getByRole('button',{name:'Importance'}));expect(screen.getAllByRole('button',{name:/Edit issue/}).map(button=>button.textContent)).toEqual(['Low importance','Zulu issue','Unranked issue']);await user.click(controls.getByRole('button',{name:'Importance'}));expect(screen.getAllByRole('button',{name:/Edit issue/}).map(button=>button.textContent)).toEqual(['Zulu issue','Low importance','Unranked issue']);expect(controls.getByRole('button',{name:'Importance'}).getAttribute('aria-pressed')).toBe('true');expect(controls.getByRole('button',{name:'Name'}).getAttribute('aria-pressed')).toBe('false')
  })
  it('keeps read-only issues locked',async()=>{
-  api.getIssues.mockResolvedValue({rows:[{...baseIssue,readOnly:true}]});render(<Issues/>);await screen.findByText('Zulu issue');expect(screen.queryByRole('button',{name:'Edit issue Zulu issue'})).toBeNull();expect(screen.queryByRole('button',{name:'Solved'})).toBeNull()
+  api.getIssues.mockResolvedValue({rows:[{...baseIssue,readOnly:true}]});render(<Issues/>);await screen.findByText('Zulu issue');expect(screen.getByText('Read only')).toBeTruthy();expect(screen.queryByRole('button',{name:'Edit issue Zulu issue'})).toBeNull();expect(screen.queryByRole('button',{name:'Solved'})).toBeNull()
+ })
+ it('ranks and solves a shared issue when the original meeting is editable',async()=>{
+  const issue:Issue={...baseIssue,title:'Shared proposal',meetingId:'private-meeting',occurrenceDate:'2026-12-23',assignedTeamIds:['source']}
+  api.getIssues.mockResolvedValue({rows:[issue]})
+  api.saveIssue.mockImplementationOnce(async()=> {
+   api.getIssues.mockResolvedValue({rows:[{...issue,priority:4,rev:5}]})
+   return {...issue,priority:4,rev:5}
+  })
+  api.solveIssue.mockImplementationOnce(async()=> {
+   api.getIssues.mockResolvedValue({rows:[]})
+   return {...issue,status:'solved',rev:6}
+  })
+  render(<Issues/>)
+  const user=userEvent.setup()
+  await user.selectOptions(await screen.findByRole('combobox',{name:'Ranking for Shared proposal'}),'4')
+  expect(api.saveIssue).toHaveBeenCalledWith({companyId:'source',id:issue.id,title:issue.title,rev:4,priority:4})
+  await waitFor(()=>expect(api.getIssues).toHaveBeenCalledTimes(2))
+  await user.click(screen.getByRole('button',{name:'Solved'}))
+  const dialog=within(screen.getByRole('dialog',{name:'Solve this issue'}))
+  await user.click(dialog.getByRole('checkbox',{name:/Create a linked To-Do/}))
+  await user.type(dialog.getByLabelText('Shared proposal'),'Review the budget annually.')
+  await user.click(dialog.getByRole('button',{name:'Mark solved'}))
+  expect(api.solveIssue).toHaveBeenCalledWith(issue.id,'Review the budget annually.',5)
+  await waitFor(()=>expect(screen.queryByRole('button',{name:'Edit issue Shared proposal'})).toBeNull())
  })
 })
 describe('Rock browser comments',()=>{
