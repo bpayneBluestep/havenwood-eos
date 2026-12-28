@@ -1,3 +1,4 @@
+import ArchiveItemButton from '../components/ArchiveItemButton'
 import {rowEditor} from '../lib/rowEditor'
 import {validateSourceUrl} from '../../../platform/scorecardModel'
 import QuickCreateButtons from '../components/QuickCreateButtons'
@@ -372,7 +373,8 @@ export function IssueInlineEditor({issue, companyId, team, meetingScope, onCance
     <div className="inline-editor-fields"><label>Importance<select className="select" value={priority} disabled={busy} onChange={event => setPriority(Number(event.target.value))}>{[1,2,3,4,5].map(value => <option key={value} value={value}>{priorityLabels[value]}</option>)}</select></label><label>Owner<OwnerPicker team={team} value={ownerId} valueName={issue.ownerName || ''} onChange={id => {if (!busy) setOwnerId(id)}}/></label></div>
     <CadenceBuilder enabled={recurring} value={recurrence} onEnabledChange={setRecurring} onChange={setRecurrence}/>
     </fieldset>{canAssignTeams && <IssueTeamPicker teams={companies} selected={teamIds} onChange={setTeamIds} disabled={busy} allowEmpty={!!meetingScope} description={meetingScope?'Leave all teams unchecked to keep this issue private to the meeting. Selected teams see the same issue as a read-only row.':'Selected teams see the same issue. This does not give their members permission to edit it.'}/>}
-    <div className="inline-editor-actions"><button type="submit" className="btn btn--sm btn--primary" disabled={busy}>{busy ? 'Saving…' : 'Save issue'}</button><button type="button" className="btn btn--sm" disabled={busy} onClick={onCancel}>Cancel</button></div>
+    <div className="inline-editor-actions"><ArchiveItemButton companyId={companyId} type="issue" item={issue}
+      busy={busy} setBusy={setBusy} setError={setError} onArchived={onSaved}/><button type="submit" className="btn btn--sm btn--primary" disabled={busy}>{busy ? 'Saving…' : 'Save issue'}</button><button type="button" className="btn btn--sm" disabled={busy} onClick={onCancel}>Cancel</button></div>
   </form>
 }
 
@@ -432,6 +434,8 @@ export function IssueModal({
       onClose={onClose}
       footer={
         <>
+          <ArchiveItemButton companyId={companyId} type="issue" item={initial}
+            busy={busy} setBusy={setBusy} setError={setErr} onArchived={onSaved}/>
           <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="btn btn--primary" onClick={submit} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
         </>

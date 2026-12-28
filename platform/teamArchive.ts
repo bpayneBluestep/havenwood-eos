@@ -1,7 +1,11 @@
 export const ARCHIVE_TYPES = ['headline','todo','issue','rock','meeting','recap'];
+export type ManualArchiveType = 'headline' | 'todo' | 'issue';
 export interface ArchiveQuery {type:string; search:string; ownerId:string; from:string; to:string; meetingId:string; order:string; offset:number; limit:number}
 export interface ArchiveSummary {type:string; id:string; teamId:string; title:string; ownerId:string; assigneeIds?:string[]; originalDate:string|null; archivedAt:string|null; sourceMeetingId:string|null; meetingId:string|null; occurrenceDate:string|null; rev:number; canRestore:boolean}
 export interface ArchiveCandidate {summary:ArchiveSummary; visible:boolean; personal?:boolean; searchText?:string}
+export function canSeePersonalArchiveItem(type:string,item:{personal?:boolean;ownerId?:string},actorId:string,teamId:string,sourceTeamId:string):boolean {
+ return type!=='todo'||item.personal!==true||!!actorId&&item.ownerId===actorId&&teamId===sourceTeamId;
+}
 function text(v:any):string {return typeof v==='string'?v:'';}
 function date(v:any):boolean {if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const parts=v.split('-').map(Number),y=parts[0],m=parts[1],d=parts[2];const days=[31,y%4===0&&(y%100!==0||y%400===0)?29:28,31,30,31,30,31,31,30,31,30,31];return y>=1&&m>=1&&m<=12&&d>=1&&d<=days[m-1];}
 export function archiveQuery(input:any):ArchiveQuery {

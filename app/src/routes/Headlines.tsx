@@ -1,3 +1,4 @@
+import ArchiveItemButton from '../components/ArchiveItemButton'
 import {rowEditor} from '../lib/rowEditor'
 import QuickCreateButtons from '../components/QuickCreateButtons'
 import {compareNames, compareDates} from '../lib/listModel'
@@ -301,6 +302,8 @@ export function HeadlineForm({
       <label className="field">Source URL<VoiceDictationInput className="input" type="url" placeholder="https://" value={sourceUrl} onChange={event=>setSourceUrl(event.target.value)}/></label>
       <label className="field">Link button label<VoiceDictationInput className="input" value={sourceLabel} onChange={event=>setSourceLabel(event.target.value)} maxLength={60}/></label>
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <ArchiveItemButton companyId={companyId} type="headline" item={initial}
+          busy={busy} setBusy={setBusy} setError={setErr} onArchived={onDone}/>
         {onCancel && <button className="btn" onClick={onCancel} disabled={busy}>Cancel</button>}
         <button className="btn btn--primary" onClick={submit} disabled={busy || !body.trim()}>
           {busy ? 'Saving…' : initial?'Save headline':'Add headline'}

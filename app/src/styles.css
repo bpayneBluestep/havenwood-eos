@@ -196,6 +196,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .btn--ghost { border-color: transparent; background: transparent; }
 .btn--ghost:hover { background: var(--panel-2); }
 .btn--danger { color: var(--red); }
+.archive-item-button { margin-inline-end:auto; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .input, .select, .textarea {

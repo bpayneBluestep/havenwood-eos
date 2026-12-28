@@ -22,6 +22,7 @@ interface Ctx {
   liveMeetings: boolean
   issueTeamMapping: boolean
   itemTeamMapping: boolean
+  manualItemArchive: boolean
   scorecardEditing: boolean
   milestoneWorkflow: boolean
   meetingWorkflow: boolean
@@ -163,6 +164,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     liveMeetings: data.capabilities?.liveMeetings === 1,
     issueTeamMapping: data.capabilities?.issueTeamMapping === 1,
     itemTeamMapping: data.capabilities?.itemTeamMapping === 1,
+    manualItemArchive: data.capabilities?.manualItemArchive === 1,
     scorecardEditing: data.capabilities?.scorecardEditing === 1,
     meetingWorkflow: data.capabilities?.meetingWorkflow === 1,
     milestoneWorkflow: data.capabilities?.milestoneWorkflow === 1,

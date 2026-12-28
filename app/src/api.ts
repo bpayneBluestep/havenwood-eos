@@ -274,7 +274,7 @@ export interface Me { id: string; userId: string; name: string; email: string; u
 export interface Bootstrap {
   branding?:{logo:string;rev:number}
   memberProfiles?:Record<string,import('../../platform/memberProfile').MemberProfile>
-  capabilities?: {meetingWorkflow?:number;milestoneWorkflow?:number;scorecardEditing?:number;issueTeamMapping?:number;itemTeamMapping?:number;liveMeetings?:number;memberProfiles?:number;companyModules?:number;notifyTest?:number}
+  capabilities?: {meetingWorkflow?:number;milestoneWorkflow?:number;scorecardEditing?:number;issueTeamMapping?:number;itemTeamMapping?:number;liveMeetings?:number;memberProfiles?:number;companyModules?:number;notifyTest?:number;manualItemArchive?:number}
   me: Me
   companies: CompanyBrief[]
   /** Roster of the default company. Prefer `teams[companyId]`. */
@@ -1054,6 +1054,9 @@ export interface TeamArchiveDetail {type:string;id:string;title:string;descripti
 export const getTeamArchive=(companyId:string,filters:Partial<import('../../platform/teamArchive').ArchiveQuery>={}):Promise<TeamArchivePage>=>get('teamArchive',{companyId,...filters})
 export const getTeamArchiveDetail=(companyId:string,type:string,id:string):Promise<TeamArchiveDetail>=>get('teamArchiveDetail',{companyId,type,id})
 export const restoreArchivedItem=(companyId:string,type:string,id:string,rev:number):Promise<{type:string;id:string;teamId:string;rev:number;archivedAt:null;completionPreserved:true;warning:string|null}>=>post('restoreArchivedItem',{companyId,type,id,rev})
+export const archiveWorkItem = (
+  companyId: string, type: import('../../platform/teamArchive').ManualArchiveType, id: string, rev: number,
+): Promise<{type: string; id: string; rev: number; archivedAt: string}> => post('archiveWorkItem', {companyId, type, id, rev})
 
 // ------------------------------------------------- email and text testing (admin)
 // Sending = saving an entry: an email is a System Notification History entry, a text is a

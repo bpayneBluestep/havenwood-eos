@@ -1,3 +1,4 @@
+import ArchiveItemButton from '../components/ArchiveItemButton'
 import {rowEditor} from '../lib/rowEditor'
 import {compareNames, compareDates, isOverdue} from '../lib/listModel'
 import {useToday} from '../lib/useToday'
@@ -314,6 +315,8 @@ export function TodoModal({
       onClose={onClose}
       footer={
         <>
+          <ArchiveItemButton companyId={companyId} type="todo" item={initial}
+            busy={busy} setBusy={setBusy} setError={setErr} onArchived={onSaved}/>
           <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
           {!readOnly && <button className="btn btn--primary" onClick={submit} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>}
         </>

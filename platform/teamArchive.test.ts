@@ -1,6 +1,13 @@
 import {describe,it,expect} from 'vitest'
-import {archiveQuery,archivePage,archiveRestoreRequest,archiveRestoreDecision,ARCHIVE_TYPES,type ArchiveCandidate} from './teamArchive'
+import {archiveQuery,archivePage,archiveRestoreRequest,archiveRestoreDecision,canSeePersonalArchiveItem,ARCHIVE_TYPES,type ArchiveCandidate} from './teamArchive'
 const row=(id:string,type='headline',at:string|null='2026-11-18'):ArchiveCandidate=>({visible:true,searchText:'Background detail',summary:{type,id,teamId:'team-a',title:'Example '+id,ownerId:'person-a',originalDate:'2026-11-01',archivedAt:at,sourceMeetingId:'session-a',meetingId:null,occurrenceDate:null,rev:2,canRestore:true}})
+it('limits personal archived action items to their owner on the original team',()=>{
+ const item={personal:true,ownerId:'owner'}
+ expect(canSeePersonalArchiveItem('todo',item,'owner','source','source')).toBe(true)
+ expect(canSeePersonalArchiveItem('todo',item,'outsider','source','source')).toBe(false)
+ expect(canSeePersonalArchiveItem('todo',item,'owner','other','source')).toBe(false)
+ expect(canSeePersonalArchiveItem('todo',{personal:true,ownerId:''},'','source','source')).toBe(false)
+})
 describe('team archive read policy',()=>{
  it('includes each supported family and keeps recap view-only',()=>{const result=archivePage(ARCHIVE_TYPES.map(type=>row(type,type)),archiveQuery({}));expect(result.total).toBe(6);expect(result.items.find(x=>x.type==='recap')?.canRestore).toBe(false)})
  it('excludes denied, personal and internal rows before search and counts',()=>{expect(archivePage([{...row('denied'),visible:false},{...row('personal','todo'),personal:true},row('notes','live_team_notes')],archiveQuery({search:'Background'})).total).toBe(0)})
