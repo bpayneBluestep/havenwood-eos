@@ -21,6 +21,12 @@ describe('todo assignees', () => {
     expect(todoAssignedTo({ownerId: 'a', assigneeIds: ['a', 'b']}, 'b')).toBe(true)
   })
 
+  it('names every due-date reminder recipient and falls back to the legacy owner', () => {
+    expect(todoAssigneeIds({ownerId: 'a', assigneeIds: ['a', 'b', 'c']})).toEqual(['a', 'b', 'c'])
+    expect(todoAssigneeIds({ownerId: 'a'})).toEqual(['a'])
+    expect(todoAssigneeIds({ownerId: '', assigneeIds: []})).toEqual([])
+  })
+
   it('keeps an empty assignment unassigned', () => {
     expect(todoAssigneeIds({ownerId: '', assigneeIds: []})).toEqual([])
     expect(todoAssigneeLabel({ownerId: '', ownerName: ''})).toBe('Unassigned')

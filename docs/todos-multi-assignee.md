@@ -27,6 +27,8 @@ On-time rates count a shared action item for each assigned current member.
 
 Assignment email and text go to each newly added person other than the actor.
 
+Due-date reminders are sent by the separate **TenK Due Date Reminders** formula. That job reads `assigneeIds` and, when the list is empty, the legacy `ownerId`. Each assignee is reminded with that person's own saved rules. The email tag includes the assignee id, so a tag already written for the first owner still matches that person.
+
 ## Publish order
 
 Publish the Traction Maestro endpoint, including `todoAssignees: 1`, before relying on live multi-assignee saves. Until that publish, the live endpoint stores only `ownerId`, so extra assignees are not kept. The SPA can still show the checkbox picker and will keep sending the first person as `ownerId`.
