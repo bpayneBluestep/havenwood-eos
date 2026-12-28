@@ -1,10 +1,10 @@
-export interface LiveSection {id:string;label:string;minutes:number;spentMs:number;kind?:string;prompt?:string}
+export interface LiveSection {id:string;label:string;minutes:number;spentMs:number;kind?:string;prompt?:string;issueTimerOffsetMs?:number}
 export interface MeetingArchiveSource {kind:'meeting-end';sessionId:string;teamId:string;actorId:string;archivedAt:string;endedAt:number;policy:'checked-visible-v2'}
 export interface LiveCompletionArchive {items?:{kind:string;id:string;title:string;ownerName:string;dueDate:string;archivedAt:string}[];archiveSource?:MeetingArchiveSource;policy?:string;headline:number;todo:number;issue:number;skipped:number;reasons?:Record<string,number>}
 export interface LiveSession {completionArchive?:LiveCompletionArchive;teamContent?:boolean;previousSessionId?:string;supersededBy?:string;meetingTypeId?:string;meetingTypeName?:string;id:string;title:string;companyId:string;meetingId:string;date:string;hostId:string;hostName:string;status:'running'|'paused'|'ended';activeIndex:number;activeStartedAt:number|null;startedAt:number;endedAt:number|null;sections:LiveSection[];rev:number}
 export interface LiveParticipant {lastSeenAt?:number;userId:string;name:string;joinedAt:number;rating:number|null;updatedAt:number}
 export interface LiveTangent {id:string;userId:string;name:string;calledAt:number}
-export interface LiveSessionView extends LiveSession {tangents?:LiveTangent[];participants:LiveParticipant[];joined:boolean;canControl:boolean;canEnd?:boolean;serverNow:number}
+export interface LiveSessionView extends LiveSession {tangents?:LiveTangent[];participants:LiveParticipant[];joined:boolean;canControl:boolean;canEnd?:boolean;issueTimerEnabled?:boolean;serverNow:number}
 export const defaultLiveSections=():LiveSection[]=>[
  {id:'segue',label:'Segue',minutes:5,spentMs:0},
  {id:'headlines',label:'Headlines',minutes:5,spentMs:0},
@@ -18,12 +18,44 @@ export function liveSectionMs(session:LiveSession,index:number,now:number):numbe
 export function liveTotalMs(session:LiveSession,now:number):number {
  return session.sections.reduce((total,_,index)=>total+liveSectionMs(session,index,now),0)
 }
+
+export function isLiveIssuesSection(section?: LiveSection): boolean {
+ const kind = section?.kind || section?.id
+ return kind === 'ids' || kind === 'issues'
+}
+
+export function issueDiscussionMs(session: LiveSession, index: number, now: number): number {
+ const section = session.sections[index]
+ if (session.status === 'ended' || !isLiveIssuesSection(section)) return 0
+ return Math.max(0, liveSectionMs(session, index, now) - (section.issueTimerOffsetMs || 0))
+}
+
+export function issueDiscussionColor(elapsedMs: number): 'green' | 'yellow' | 'red' {
+ if (elapsedMs > 5 * 60_000) return 'red'
+ return elapsedMs >= 3 * 60_000 ? 'yellow' : 'green'
+}
+
+export function resetIssueDiscussionTimer(session: LiveSession, now: number): LiveSession {
+ if (session.status === 'ended') throw new Error('This meeting has ended.')
+ if (!isLiveIssuesSection(session.sections[session.activeIndex])) throw new Error('Open the Issues section to restart the timer.')
+ const sections = session.sections.slice()
+ sections[session.activeIndex] = {
+  ...sections[session.activeIndex],
+  issueTimerOffsetMs: liveSectionMs(session, session.activeIndex, now),
+ }
+ return {...session, sections, rev: session.rev + 1}
+}
+
 export function validateLiveTangent(session:LiveSession,actorId:string,participants:LiveParticipant[]):void {
  if(!participants.some(person=>person.userId===actorId))throw new Error('Join this meeting before calling a tangent.')
  if(session.status==='ended')throw new Error('This meeting has ended.')
 }
 export function changeLiveSection(session:LiveSession,actorId:string,command:string,now:number,index?:number,participants:LiveParticipant[]=[]):LiveSession {
  const joined=participants.some(person=>person.userId===actorId)
+ if (command === 'resetIssueTimer') {
+  if (!joined) throw new Error('Join this meeting to restart the issue timer.')
+  return resetIssueDiscussionTimer(session, now)
+ }
  if(actorId!==session.hostId&&!(joined&&['next','select','end'].includes(command)))throw new Error('Only the facilitator can pause or resume. Joined participants may navigate or end the meeting.')
  if(session.status==='ended')throw new Error('This meeting has ended.')
  const result={...session,sections:session.sections.map(section=>({...section})),rev:session.rev+1}

@@ -4,7 +4,8 @@ import QuickCreateButtons from '../components/QuickCreateButtons'
 import IssueTeamPicker from '../components/IssueTeamPicker'
 import {compareNames, compareDates, priorityLabel, priorityLabels} from '../lib/listModel'
 import FollowupContext from '../meetings/FollowupContext'
-import { memo, useCallback, useEffect, useId, useRef, useState } from 'react'
+import IssueDiscussionTimer, {IssueTimerContext} from '../meetings/IssueDiscussionTimer'
+import { memo, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { getIssues, peekIssues, getMeetingOccurrence, saveIssue, rankIssues, solveIssue, archiveIssues } from '../api'
 import type { Issue } from '../api'
 import { useApp } from '../state'
@@ -148,7 +149,11 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows,meet
   })
 
         return <section className="issue-section" aria-label={label} key={section}>
-          <div className="card__head headline-ribbon"><h2>{label}</h2><button className="btn btn--sm" aria-label={permanent?'Add permanent issue':'Add new issue'} onClick={()=>{setNewPermanent(permanent);setEditing('new')}}>+ {permanent?'Permanent issue':'Issue'}</button></div>
+          <div className="card__head headline-ribbon">
+            <h2>{label}</h2>
+            <button className="btn btn--sm" aria-label={permanent?'Add permanent issue':'Add new issue'} onClick={()=>{setNewPermanent(permanent);setEditing('new')}}>+ {permanent?'Permanent issue':'Issue'}</button>
+            {!permanent && <IssueDiscussionTimer/>}
+          </div>
       <div className="list-toolbar" aria-label="Issue filters and sorting">
         <label className="sort-control">Person<select className="select" value={ownerFilter} onChange={event => setOwnerFilter(event.target.value)}><option value="">All people</option><option value="unassigned">Unassigned</option>{[...new Map(sectionRows.filter(issue => issue.ownerId).map(issue => [issue.ownerId, ownerName(issue) || 'Assigned person'])).entries()].sort((a,b) => compareNames(a[1],b[1])).map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></label>
         <div className="seg issue-sort-buttons" role="group" aria-label="Sort issues">
@@ -467,6 +472,7 @@ export function IssueModal({
 }
 
 function SolveModal({ issue, onClose, onSolved }: { issue: Issue; onClose: () => void; onSolved: () => void }) {
+  const issueTimer = useContext(IssueTimerContext)
   const [solution, setSolution] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -477,6 +483,7 @@ function SolveModal({ issue, onClose, onSolved }: { issue: Issue; onClose: () =>
     setBusy(true); setErr(null)
     try {
       await solveIssue(issue.id, solution.trim(), issue.rev)
+      issueTimer?.onSolved()
       if (thenTodo) setSolved(true)
       else { onSolved(); }
     } catch (e: any) {

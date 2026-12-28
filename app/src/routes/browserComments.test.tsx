@@ -499,6 +499,41 @@ describe('live meetings and action items',()=>{
   await user.click(sort.getByRole('button',{name:'Name'}));expect(screen.getAllByRole('button',{name:/^Edit issue /})[0].textContent).toBe('Alpha issue')
   await user.click(sort.getByRole('button',{name:'Name'}));expect(screen.getAllByRole('button',{name:/^Edit issue /})[0].textContent).toBe('Zulu issue')
  })
+ it('restarts the shared Issues timer from the New issues bar and refreshes it when a Permanent Issue is solved',async()=>{
+  state.current.liveMeetings=true
+  const permanent={...baseIssue,permanent:true}
+  const review=await api.getL10()
+  const data={...review,issues:[permanent]}
+  api.getL10.mockResolvedValue(data)
+  api.getIssues.mockResolvedValue({rows:[permanent]})
+  let session={...live(),activeIndex:4,activeStartedAt:Date.now()-181000,joined:true,issueTimerEnabled:true}
+  api.getLiveSessions.mockImplementation(async()=>({sessions:[session],serverNow:Date.now()}))
+  api.liveSessionAction.mockImplementation(async()=>{
+   session={...session,rev:2,sections:session.sections.map((section,index)=>index===4
+    ? {...section,issueTimerOffsetMs:Date.now()-session.activeStartedAt} : section)}
+   return session
+  })
+  api.solveIssue.mockImplementationOnce(async()=>{
+   session={...session,rev:3,sections:session.sections.map((section,index)=>index===4
+    ? {...section,issueTimerOffsetMs:Date.now()-session.activeStartedAt} : section)}
+   return {...permanent,status:'solved'}
+  })
+  const user=userEvent.setup()
+  render(<LiveMeetings companyId="source"/>)
+  await user.click(await screen.findByRole('button',{name:'Open meeting'}))
+  const issues=within(await screen.findByRole('region',{name:'New issues'}))
+  const timer=issues.getByRole('timer',{name:'Issue discussion timer'})
+  expect(timer.className).toContain('--yellow')
+  await user.click(issues.getByRole('button',{name:'Restart timer'}))
+  expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'resetIssueTimer',sessionId:'live',rev:1}))
+  await waitFor(()=>expect(timer.textContent).toBe('0:00'))
+  const permanentIssues=within(screen.getByRole('region',{name:'Permanent issues'}))
+  await user.click(permanentIssues.getByRole('button',{name:'Solved'}))
+  const dialog=within(screen.getByRole('dialog',{name:'Solve this issue'}))
+  await user.click(dialog.getByRole('button',{name:'Solve, then add a To-Do'}))
+  expect(api.solveIssue).toHaveBeenCalledWith(permanent.id,'',permanent.rev)
+  await waitFor(()=>expect(api.getLiveSessions).toHaveBeenCalledTimes(2))
+ })
  it('keeps the team review lists permanently expanded',async()=>{
   api.getL10.mockResolvedValue({agenda:defaultLiveSections().map(section=>({key:section.id,label:section.label,minutes:section.minutes})),scorecard:{rows:[],periods:[]},rocks:[],headlines:[],todos:{rows:[],completed:0,total:0,pct:null,target:.9},issues:[]});render(<L10 embedded/>);const heading=await screen.findByRole('heading',{name:'Team scorecard and review lists'});expect(heading.closest('details')).toBeNull();expect(screen.queryByText(/matching BlueStep endpoint/)).toBeNull()
  })

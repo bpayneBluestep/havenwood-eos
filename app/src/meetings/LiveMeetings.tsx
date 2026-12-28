@@ -2,6 +2,7 @@ import {Link} from 'react-router-dom'
 import TeamSelector from '../lib/TeamSelector'
 import {setMeetingActivityScope} from '../lib/meetingActivityScope'
 import MeetingNotes from './MeetingNotes'
+import {IssueTimerContext} from './IssueDiscussionTimer'
 import LiveSectionContext, {isHeadlinesSection} from './LiveSectionContext'
 import MeetingAttendees from './MeetingAttendees'
 import {createPortal} from 'react-dom'
@@ -13,7 +14,7 @@ import {getLiveSessions,liveSessionAction,getMeetingTypes,sendMeetingPresence} f
 import type {L10 as L10Data, PersonRef} from '../api'
 import {useApp} from '../state'
 import {clockText} from './model'
-import {liveSectionMs,liveTotalMs} from '../../../platform/liveSessionModel'
+import {isLiveIssuesSection,liveSectionMs,liveTotalMs} from '../../../platform/liveSessionModel'
 import type {LiveSessionView} from '../../../platform/liveSessionModel'
 import {defaultMeetingTypes} from '../../../platform/meetingTypes'
 import type {MeetingType} from '../../../platform/meetingTypes'
@@ -127,7 +128,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  const agenda=session?.meetingTypeId ? session.sections.map((section,index)=>({id:section.id,label:section.label,index})) : legacyOrder.map((id,i)=>({id,label:legacyLabels[i],index:session?.sections.findIndex(section=>section.id===id) ?? -1})).filter(section=>section.index>=0)
  const reviewIndex=session&&!session.canControl&&viewedIndex!==null?viewedIndex:session?.activeIndex||0
  const active=session?.sections[reviewIndex]
- const currentKind=session?.status==='ended'?'conclude':active?.kind || (legacyOrder.includes(active?.id || '')?active!.id:'segue')
+ const currentKind=session?.status==='ended'?'conclude':isLiveIssuesSection(active)?'ids':active?.kind || (legacyOrder.includes(active?.id || '')?active!.id:'segue')
  const currentLabel=session?.status==='ended'?'Conclusion':agenda.find(section=>section.index===reviewIndex)?.label || active?.label || 'Segue'
  const agendaIndex=agenda.findIndex(section=>section.index===session?.activeIndex)
  const previous=agenda[agendaIndex-1]
@@ -139,6 +140,11 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  const roster=teams?.[companyId]||(company?.id===companyId?team:[])||[]
  const agendaView=session && <LiveMeetingAgenda session={session} agenda={agenda} reviewIndex={reviewIndex} busy={busy} serverOffset={offset.current} onSelect={index=>session.canControl?void act('select',session,{index}):setViewedIndex(index)}/>
  const sectionContext=useMemo(()=>({section:currentKind,preloadInactive:!meetingId||!!session?.teamContent}),[currentKind,meetingId,session?.teamContent])
+ const issueTimer = session?.issueTimerEnabled && currentKind === 'ids' ? {
+  session, sectionIndex: reviewIndex, serverOffset: offset.current, busy,
+  restart: () => { void act('resetIssueTimer', session) },
+  onSolved: () => { void readSessions() },
+ } : null
  const privateSectionContent=meetingId&&!session?.teamContent?renderPrivateSection?.({kind:currentKind,label:currentLabel,number:reviewIndex+1}):null
  const privateScope=meetingId&&date&&!session?.teamContent?{meetingId,occurrenceDate:date}:undefined
  const currentMeetingType=session?.meetingTypeId || fixedMeetingTypeId || 'one-on-one'
@@ -179,7 +185,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  {tangentAlert&&<TangentFireworks key={'fireworks-'+tangentAlert.id}/>}
  {tangentAlert&&<div key={'alert-'+tangentAlert.id} className="live-meeting__alert" role="alert" aria-live="assertive"><strong>Tangent called.</strong><PersonName name={tangentAlert.name}/><button className="btn btn--sm" aria-label="Dismiss tangent alert" onClick={()=>setTangentAlert(null)}>Dismiss</button></div>}
  {sidebar?createPortal(<><LiveMeetingAttendees session={session} roster={roster} serverOffset={offset.current} unavailable={presenceUnavailable}/>{agendaView}</>,sidebar):<><LiveMeetingAttendees session={session} roster={roster} serverOffset={offset.current} unavailable={presenceUnavailable}/>{agendaView}</>}
- <LiveSectionContext.Provider value={sectionContext}><div className="live-meeting__content">
+ <LiveSectionContext.Provider value={sectionContext}><IssueTimerContext.Provider value={issueTimer}><div className="live-meeting__content">
  {currentKind==='conclude'&&<figure className="live-meeting__celebration"><img src={michaelWave} alt="Michael Scott waves, then winks"/><img className="live-meeting__wink" src={michaelWink} alt="" aria-hidden="true"/></figure>}
  {session.supersededBy&&<p className="muted">This earlier session was superseded. Its recorded history is retained.</p>}
  {active?.prompt&&currentKind!=='notes'&&<p className="live-meeting__prompt">{active.prompt}</p>}
@@ -193,7 +199,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  </Suspense>
  {meetingId && !session.teamContent && !renderPrivateSection && currentKind!=='rocks' && <p className="muted">Review this meeting's {currentLabel.toLowerCase()} using the private follow-ups below.</p>}
  {(currentKind==='conclude'||session.status==='ended')&&<section><h3>Participants</h3>{session.participants.map(person=><p key={person.userId}><PersonName name={person.name} id={person.userId}/> {person.rating===null?'· Not rated':`· ${person.rating}/10`}</p>)}</section>}
- </div></LiveSectionContext.Provider>
+ </div></IssueTimerContext.Provider></LiveSectionContext.Provider>
  {(session.status==='ended'||currentKind==='conclude')&&session.joined&&<section className="live-meeting__ratings"><h3>Rate this meeting: 1–10</h3><p className="muted">Each joined participant submits their own rating. You can update yours here.</p><div className="seg" role="group" aria-label="Your meeting rating">{Array.from({length:10},(_,i)=>i+1).map(rating=><button key={rating} disabled={busy} aria-pressed={session.participants.find(person=>person.userId===me.id)?.rating===rating} onClick={()=>void act('rate',session,{rating})}>{rating}</button>)}</div></section>}
  </>}
  {showPeopleReview && peopleReview && <div className="live-meeting__content">{peopleReview}</div>}

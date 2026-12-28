@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {defaultLiveSections,changeLiveSection,liveSectionMs,validateLiveRating,uniqueLiveParticipants,liveTotalMs,validateLiveTangent,meetingArchiveSource} from './liveSessionModel'
+import {defaultLiveSections,changeLiveSection,liveSectionMs,validateLiveRating,uniqueLiveParticipants,liveTotalMs,validateLiveTangent,meetingArchiveSource,issueDiscussionMs,issueDiscussionColor} from './liveSessionModel'
 import type {LiveSession} from './liveSessionModel'
 const session=():LiveSession=>({id:'s',title:'Example meeting',companyId:'team',meetingId:'',date:'2026-11-12',hostId:'host',hostName:'Host',status:'running',activeIndex:0,activeStartedAt:1000,startedAt:1000,endedAt:null,sections:defaultLiveSections(),rev:1})
 describe('live meeting timer',()=>{
@@ -21,6 +21,43 @@ describe('live meeting timer',()=>{
   expect(()=>changeLiveSection(session(),'member','pause',4000,undefined,people)).toThrow('facilitator')
  })
  it('rejects unknown sections and commands without mutating the session',()=>{const original=session();expect(()=>changeLiveSection(original,'host','select',5000,100)).toThrow();expect(()=>changeLiveSection(original,'host','bad',5000)).toThrow();expect(original.sections[0].spentMs).toBe(0)})
+})
+
+describe('issue discussion timer', () => {
+ const issues = 4
+ const participants = [{userId:'member', name:'Member', joinedAt:1000, rating:null, updatedAt:1000}]
+
+ it('starts at zero, freezes outside Issues and during a meeting pause, and clears at End', () => {
+  const entered = changeLiveSection(session(), 'host', 'select', 3000, issues)
+  expect(issueDiscussionMs(entered, issues, 3000)).toBe(0)
+  const away = changeLiveSection(entered, 'host', 'select', 8000, 3)
+  expect(issueDiscussionMs(away, issues, 12000)).toBe(5000)
+  const returned = changeLiveSection(away, 'host', 'select', 13000, issues)
+  expect(issueDiscussionMs(returned, issues, 15000)).toBe(7000)
+  const paused = changeLiveSection(returned, 'host', 'pause', 15000)
+  expect(issueDiscussionMs(paused, issues, 18000)).toBe(7000)
+  const ended = changeLiveSection(paused, 'host', 'end', 20000)
+  expect(issueDiscussionMs(ended, issues, 20000)).toBe(0)
+  expect(liveSectionMs(ended, issues, 20000)).toBe(7000)
+ })
+
+ it('allows a joined non-facilitator to restart without changing agenda totals', () => {
+  const entered = changeLiveSection(session(), 'host', 'select', 2000, issues)
+  const reset = changeLiveSection(entered, 'member', 'resetIssueTimer', 8000, undefined, participants)
+  expect(issueDiscussionMs(reset, issues, 8000)).toBe(0)
+  expect(issueDiscussionMs(reset, issues, 9000)).toBe(1000)
+  expect(liveSectionMs(reset, issues, 9000)).toBe(7000)
+  expect(reset.rev).toBe(entered.rev + 1)
+  expect(() => changeLiveSection(entered, 'outsider', 'resetIssueTimer', 8000, undefined, participants)).toThrow('Join')
+  expect(() => changeLiveSection(session(), 'member', 'resetIssueTimer', 8000, undefined, participants)).toThrow('Open the Issues section')
+ })
+
+ it('uses green before three minutes, yellow through five, and red after five', () => {
+  expect(issueDiscussionColor(179999)).toBe('green')
+  expect(issueDiscussionColor(180000)).toBe('yellow')
+  expect(issueDiscussionColor(300000)).toBe('yellow')
+  expect(issueDiscussionColor(300001)).toBe('red')
+ })
 })
 describe('joined participants and ratings',()=>{
  it('records the host and independent joins without duplicate people',()=>{const rows=[{userId:'second',name:'Second',joinedAt:2000,rating:null,updatedAt:2000},{userId:'third',name:'Third',joinedAt:3000,rating:null,updatedAt:3000}];expect(uniqueLiveParticipants(session(),rows).map(person=>person.userId)).toEqual(['host','second','third'])})
