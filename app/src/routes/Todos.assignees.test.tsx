@@ -4,7 +4,7 @@ import {cleanup,render,screen,waitFor,within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {MemoryRouter} from 'react-router-dom'
 
-const api=vi.hoisted(()=>({getTodos:vi.fn(),saveTodo:vi.fn(),peekTodos:vi.fn()}))
+const api=vi.hoisted(()=>({getTodos:vi.fn(),saveTodo:vi.fn(),peekTodos:vi.fn(),getMeetingOccurrence:vi.fn()}))
 const state=vi.hoisted(()=>({current:{} as any}))
 vi.mock('../api',async()=>({...await vi.importActual('../api'),...api,peekTodos:()=>undefined}))
 vi.mock('../state',()=>({useApp:()=>state.current}))
@@ -12,16 +12,18 @@ vi.mock('../state',()=>({useApp:()=>state.current}))
 import Todos,{TodoModal} from './Todos'
 
 const people=[{id:'a',name:'Owner A'},{id:'b',name:'Owner B'},{id:'c',name:'Owner C'}]
+const outsiders=[{id:'z',name:'Other Team Person'}]
 const company={id:'source',name:'Source team',settings:{scorecardCadences:['weekly'],fiscalYearStartMonth:1},periods:{quarter:'2026-Q4'}}
+const otherCompany={id:'other',name:'Other team',settings:{scorecardCadences:['weekly'],fiscalYearStartMonth:1},periods:{quarter:'2026-Q4'}}
 
 beforeEach(()=>{
   vi.clearAllMocks()
   api.getTodos.mockResolvedValue({rows:[]})
   api.saveTodo.mockResolvedValue({})
   state.current={
-    company, team:people, teams:{source:people}, me:{id:'a',name:'Owner A'},
+    company, team:people, teams:{source:people, other:outsiders}, me:{id:'a',name:'Owner A'},
     nameOf:(id:string)=>people.find(person=>person.id===id)?.name||'',
-    companies:[company], itemTeamMapping:true,
+    companies:[company, otherCompany], itemTeamMapping:true,
   }
 })
 afterEach(()=>cleanup())
@@ -48,6 +50,31 @@ it('loads a legacy single owner into the checkbox picker',()=>{
   const picker=screen.getByRole('group',{name:'Assignees'})
   expect((within(picker).getByRole('checkbox',{name:'Owner B'}) as HTMLInputElement).checked).toBe(true)
   expect((within(picker).getByRole('checkbox',{name:'Owner A'}) as HTMLInputElement).checked).toBe(false)
+})
+
+it('lists only people with access to the action item team',()=>{
+  render(<MemoryRouter><TodoModal initial={null} companyId="source" team={[...people,...outsiders]} defaultOwnerId="a" defaultOwnerName="Owner A" onClose={()=>{}} onSaved={()=>{}}/></MemoryRouter>)
+  const picker=screen.getByRole('group',{name:'Assignees'})
+  expect(within(picker).getByRole('checkbox',{name:'Owner A'})).toBeTruthy()
+  expect(within(picker).getByRole('checkbox',{name:'Owner B'})).toBeTruthy()
+  expect(within(picker).queryByRole('checkbox',{name:'Other Team Person'})).toBeNull()
+})
+
+it('keeps an existing assignee visible after they leave the team roster',()=>{
+  render(<MemoryRouter><TodoModal initial={{id:'t1',title:'Former member',description:'',ownerId:'gone',ownerName:'Former Member',assigneeIds:['gone'],assigneeNames:['Former Member'],status:'open',dueDate:'2099-01-01',personal:false,archivedAt:null,createdByName:'Owner A',completedAt:null,rev:2}} companyId="source" team={people} defaultOwnerId="a" defaultOwnerName="Owner A" onClose={()=>{}} onSaved={()=>{}}/></MemoryRouter>)
+  const picker=screen.getByRole('group',{name:'Assignees'})
+  expect((within(picker).getByRole('checkbox',{name:'Former Member'}) as HTMLInputElement).checked).toBe(true)
+  expect(within(picker).queryByRole('checkbox',{name:'Other Team Person'})).toBeNull()
+})
+
+it('lists only private meeting attendees',async()=>{
+  api.getMeetingOccurrence.mockResolvedValue({attendees:[{id:'a',name:'Owner A'},{id:'b',name:'Owner B'}]})
+  render(<MemoryRouter><TodoModal initial={{id:'t1',title:'Private follow-up',description:'',ownerId:'a',ownerName:'Owner A',assigneeIds:['a'],assigneeNames:['Owner A'],status:'open',dueDate:'2099-01-01',personal:false,archivedAt:null,createdByName:'Owner A',completedAt:null,rev:2,meetingId:'meeting-1',occurrenceDate:'2026-12-28'}} companyId="source" team={[...people,...outsiders]} defaultOwnerId="a" defaultOwnerName="Owner A" onClose={()=>{}} onSaved={()=>{}}/></MemoryRouter>)
+  const picker=await screen.findByRole('group',{name:'Assignees'})
+  await waitFor(()=>expect(within(picker).getByRole('checkbox',{name:'Owner B'})).toBeTruthy())
+  expect(within(picker).queryByRole('checkbox',{name:'Owner C'})).toBeNull()
+  expect(within(picker).queryByRole('checkbox',{name:'Other Team Person'})).toBeNull()
+  expect(screen.getByText(/invited to this meeting/)).toBeTruthy()
 })
 
 it('lists every assignee on the action item row',async()=>{

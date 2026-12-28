@@ -1,6 +1,6 @@
 # Multi-person action item assignees
 
-Action items can be assigned to more than one person. The create and edit forms use a checkbox list. For a team action item, the list includes everyone on that team and people on other teams the signed-in user can access. A private meeting action item lists that meeting's attendees. Any team member who can edit the action item can assign any other listed person. The endpoint does not require an admin, owner, or creator role.
+Action items can be assigned to more than one person. The create and edit forms use a checkbox list. For a team action item, the list includes only people with access to that action item's team. In TenK, access to a team is membership on that team. People on other teams the signed-in user can access are not listed. A private meeting action item is scoped to that meeting's attendees, not the wider team roster, and not members of a team the item is merely displayed to. Any team member who can edit the action item can assign any other listed person. The endpoint does not require an admin, owner, or creator role.
 
 ## Storage
 
@@ -17,7 +17,9 @@ Rows with no `assigneeIds` are read as a one-person list from `ownerId`. No bulk
 
 `saveTodo` and `createLinkedTodo` accept `assigneeIds`. A legacy save that sends only `ownerId` still stores a single assignee.
 
-A newly added person must be on a team the caller can access. A person already assigned may stay selected after they leave that roster. The endpoint does not require the caller to be an admin, the current owner, or the creator. Personal action items stay assigned to the signed-in owner.
+A newly added person must have access to the action item's team. For a team action item, that means they are on that team's roster. For a private meeting action item, that means they are an attendee of that meeting date. A person already assigned may stay selected after they leave that roster or attendee list. The endpoint does not require the caller to be an admin, the current owner, or the creator. Personal action items stay assigned to the signed-in owner. Displaying an action item on another team does not add that team's members to the assignee list.
+
+The live endpoint still accepts anyone on a team the caller can access until the Traction Maestro save check is published. The SPA limit does not by itself stop a crafted save.
 
 ## Filters and notifications
 

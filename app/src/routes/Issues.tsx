@@ -289,13 +289,16 @@ function Issues({embedded=false,headingLabel='Issues',companyId,initialRows,meet
       )}
 
       {solving && (
-        <SolveModal issue={solving} onClose={() => setSolving(null)} onSolved={() => { setSolving(null); refresh() }} />
+        <SolveModal issue={solving} companyId={targetCompanyId} people={meetingScope ? meetingTeam : targetTeam} onClose={() => setSolving(null)} onSolved={() => { setSolving(null); refresh() }} />
       )}
 
       {linkFor && (
         <LinkedTodoModal
           issueId={linkFor.id}
           issueTitle={linkFor.title}
+          issue={linkFor}
+          companyId={targetCompanyId}
+          people={meetingScope ? meetingTeam : targetTeam}
           onClose={() => setLinkFor(null)}
           onDone={refresh}
         />
@@ -471,7 +474,7 @@ export function IssueModal({
   )
 }
 
-function SolveModal({ issue, onClose, onSolved }: { issue: Issue; onClose: () => void; onSolved: () => void }) {
+function SolveModal({ issue, companyId, people, onClose, onSolved }: { issue: Issue; companyId: string; people?: import('../api').PersonRef[]; onClose: () => void; onSolved: () => void }) {
   const issueTimer = useContext(IssueTimerContext)
   const [solution, setSolution] = useState('')
   const [busy, setBusy] = useState(false)
@@ -496,6 +499,9 @@ function SolveModal({ issue, onClose, onSolved }: { issue: Issue; onClose: () =>
       <LinkedTodoModal
         issueId={issue.id}
         issueTitle={issue.title}
+        issue={issue}
+        companyId={companyId}
+        people={people}
         onClose={() => { onSolved() }}
         onDone={() => { /* onClose handles the refresh */ }}
       />

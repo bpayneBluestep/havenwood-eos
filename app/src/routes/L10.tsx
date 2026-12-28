@@ -170,6 +170,8 @@ function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollAc
         <LinkedTodoModal
           issueId={linkFor.id}
           issueTitle={linkFor.title}
+          issue={linkFor}
+          companyId={companyId || company.id}
           onClose={() => setLinkFor(null)}
           onDone={load}
         />

@@ -49,6 +49,7 @@ export function captureItem(store:Store,input:Record<string,unknown>,editing=fal
  const sharedTeamIds=ids(input.sharedTeamIds??[]);for(const id of [...sharedTeamIds,...(current?.sharedTeamIds??[])])requireValue(store.teams.some(team=>team.id===id),'FORBIDDEN','Choose only teams you have access to.')
  const responsibleTeamId=kind==='issue'?String(input.responsibleTeamId??''):'';const responsible=store.teams.find(team=>team.id===responsibleTeamId);requireValue(!responsibleTeamId||responsible,'FORBIDDEN','Choose a responsible team you can access.')
  const people=[...scope.people,...store.teams.filter(team=>sharedTeamIds.includes(team.id)).flatMap(team=>team.people)];
+ const todoPeople=scope.people;
  let ownerId=String(input.ownerId??'');
  let owner=people.find(person=>person.id===ownerId);
  let assigneeIds:string[]|undefined;
@@ -57,9 +58,9 @@ export function captureItem(store:Store,input:Record<string,unknown>,editing=fal
   try{
    const previous=current?todoAssigneeIds(current):[];
    const requested=requestedTodoAssignees({assigneeIds:input.assigneeIds,ownerId:input.ownerId,previous:current})||[];
-   assigneeIds=validateTodoAssignees(requested,previous,id=>people.some(person=>person.id===id));
-   const stored=storedTodoAssignees(assigneeIds,id=>people.find(person=>person.id===id)?.name||'');
-   ownerId=stored.ownerId;assigneeNames=stored.assigneeNames;owner=people.find(person=>person.id===ownerId);
+   assigneeIds=validateTodoAssignees(requested,previous,id=>todoPeople.some(person=>person.id===id));
+   const stored=storedTodoAssignees(assigneeIds,id=>todoPeople.find(person=>person.id===id)?.name||current?.assigneeNames?.[todoAssigneeIds(current).indexOf(id)]||'');
+   ownerId=stored.ownerId;assigneeNames=stored.assigneeNames;owner=todoPeople.find(person=>person.id===ownerId)||(ownerId?{id:ownerId,name:stored.ownerName}:undefined);
   }catch(error){throw new MeetingError('INVALID',String((error as Error).message||error))}
  } else requireValue(!ownerId||owner,'INVALID','The owner must be an attendee or a member of a disclosed team.')
  const item:NativeItem={...(current??{}),id:current?.id??store.newId(kind),companyId:scope.companyId,kind,title,description,ownerId,ownerName:owner?.name??'',...(kind==='todo'?{assigneeIds:assigneeIds||[],assigneeNames:assigneeNames||[]}:{}),responsibleTeamId,responsibleTeamName:responsible?.name??'',sharedTeamIds,context:current?.context??{sessionId:scope.key,meetingId:scope.meetingId,date:scope.date,sectionId:section.id,sectionLabel:section.label},rev:current?.rev??0,status:current?.status??(kind==='rock'?'on_track':'open'),meetingId:scope.meetingId,occurrenceDate:scope.date}

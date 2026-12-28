@@ -4,8 +4,8 @@ import {useToday} from '../lib/useToday'
 import QuickCreateButtons from '../components/QuickCreateButtons'
 import FollowupContext from '../meetings/FollowupContext'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getTodos, peekTodos, saveTodo, toggleTodoCompletion } from '../api'
-import type {Person, Todo} from '../api'
+import { getMeetingOccurrence, getTodos, peekTodos, saveTodo, toggleTodoCompletion } from '../api'
+import type {PersonRef, Todo} from '../api'
 import { useApp } from '../state'
 import {
   Avatar, Empty, ErrorBanner, Loading, Modal, PersonName, RowMenu,
@@ -240,6 +240,8 @@ export function TodoModal({
 }) {
   const {companies,itemTeamMapping,teams,team:currentTeam,company,me} = useApp()
   const privateMeetingScope=meetingScope||(initial?.meetingId?{meetingId:initial.meetingId,occurrenceDate:initial.occurrenceDate||''}:undefined)
+  const [meetingAttendees, setMeetingAttendees] = useState<PersonRef[] | null>(meetingScope ? team : null)
+  const [meetingAttendeesError, setMeetingAttendeesError] = useState<string | null>(null)
   const [title, setTitle] = useState(initial?.title || '')
   const [description, setDescription] = useState(initial?.description || '')
   const [assigneeIds, setAssigneeIds] = useState<string[]>(() => {
@@ -256,16 +258,25 @@ export function TodoModal({
   const [err, setErr] = useState<string | null>(null)
 
   const teamRoster = privateMeetingScope
-    ? team
+    ? (meetingAttendees || [])
     : (teams?.[companyId] || (companyId === company.id ? currentTeam : team))
-  const displayTeamIds = assignedTeamIds && assignedTeamIds.length ? assignedTeamIds : [companyId]
-  const accessiblePeople = Object.values(teams || {}).flat()
-  const assigneePeople = [...new Map<string, Person>([
+  const assigneePeople = [...new Map<string, PersonRef>([
     ...teamRoster,
-    ...(!privateMeetingScope ? displayTeamIds.flatMap(id => teams?.[id] || []) : []),
-    ...accessiblePeople,
-    ...assigneeIds.map(id => teamRoster.find(person => person.id === id) || accessiblePeople.find(person => person.id === id) || {id, name: (initial?.assigneeNames || [])[assigneeIds.indexOf(id)] || initial?.ownerName || id}),
+    ...assigneeIds.map(id => teamRoster.find(person => person.id === id) || {id, name: (initial?.assigneeNames || [])[assigneeIds.indexOf(id)] || initial?.ownerName || id}),
   ].map(person => [person.id, person])).values()]
+
+  useEffect(() => {
+    if (!privateMeetingScope?.meetingId) { setMeetingAttendees(null); setMeetingAttendeesError(null); return }
+    if (meetingScope) { setMeetingAttendees(team); setMeetingAttendeesError(null); return }
+    if (!privateMeetingScope.occurrenceDate) { setMeetingAttendees([]); setMeetingAttendeesError('This meeting date is missing, so the attendee list cannot be loaded.'); return }
+    let cancelled = false
+    setMeetingAttendees(null)
+    setMeetingAttendeesError(null)
+    getMeetingOccurrence(privateMeetingScope.meetingId, privateMeetingScope.occurrenceDate)
+      .then(occurrence => { if (!cancelled) setMeetingAttendees(occurrence.attendees || []) })
+      .catch(error => { if (!cancelled) { setMeetingAttendees([]); setMeetingAttendeesError(error instanceof Error ? error.message : 'Could not load the meeting attendees.') } })
+    return () => { cancelled = true }
+  }, [privateMeetingScope?.meetingId, privateMeetingScope?.occurrenceDate, meetingScope, team])
 
   const readOnly = !!initial?.readOnly
   const submit = async () => {
@@ -323,7 +334,11 @@ export function TodoModal({
           <label>Assignees</label>
           {personal && !privateMeetingScope
             ? <p className="field__hint">Personal action items stay assigned to you.</p>
-            : <AssigneePicker people={assigneePeople} selected={assigneeIds} selectedNames={initial?.assigneeNames || (initial?.ownerName ? [initial.ownerName] : [])} onChange={setAssigneeIds} disabled={busy || readOnly} />}
+            : <>
+                {privateMeetingScope && meetingAttendees === null && <p className="field__hint">Loading meeting attendees…</p>}
+                {meetingAttendeesError && <p className="field__hint">{meetingAttendeesError}</p>}
+                <AssigneePicker people={assigneePeople} selected={assigneeIds} selectedNames={initial?.assigneeNames || (initial?.ownerName ? [initial.ownerName] : [])} onChange={setAssigneeIds} disabled={busy || readOnly || (!!privateMeetingScope && meetingAttendees === null)} hint={privateMeetingScope ? 'Select everyone who owns this action item. Private meeting action items can be assigned only to people invited to this meeting. People already assigned stay visible.' : undefined} />
+              </>}
         </div>
         <div className="field">
           <label htmlFor="t-due">Due</label>

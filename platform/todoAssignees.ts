@@ -91,7 +91,7 @@ export function requestedTodoAssignees(input: {
 export function validateTodoAssignees(selected: string[], previous: string[], allowed: (id: string) => boolean): string[] {
   for (const id of selected) {
     if (previous.indexOf(id) >= 0) continue
-    if (!allowed(id)) throw new Error('Choose people from a team you can access.')
+    if (!allowed(id)) throw new Error('Choose people who have access to this team.')
   }
   return selected
 }

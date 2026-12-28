@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { dropToIssue, createLinkedTodo } from '../api'
-import type { Origin } from '../api'
+import { useEffect, useState } from 'react'
+import { dropToIssue, createLinkedTodo, getMeetingOccurrence } from '../api'
+import type { Issue, Origin, PersonRef } from '../api'
 import { useApp } from '../state'
 import { Modal, ErrorBanner, plusDaysIso } from '../lib/ui'
 import AssigneePicker from './AssigneePicker'
@@ -99,26 +99,49 @@ export function DropToIssueModal({
  * linked in both directions rather than leaving an orphan task.
  */
 export function LinkedTodoModal({
-  issueId, issueTitle, onClose, onDone,
+  issueId, issueTitle, issue, companyId, people, onClose, onDone,
 }: {
   issueId: string
   issueTitle: string
+  issue?: Pick<Issue, 'meetingId' | 'occurrenceDate'>
+  companyId?: string
+  people?: PersonRef[]
   onClose: () => void
   onDone?: () => void
 }) {
-  const { team, company } = useApp()
+  const { team, teams, company } = useApp()
+  const targetCompanyId = companyId || company.id
+  const privateMeeting = !!(issue?.meetingId)
+  const [meetingAttendees, setMeetingAttendees] = useState<PersonRef[] | null>(privateMeeting && people ? people : null)
+  const [meetingAttendeesError, setMeetingAttendeesError] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [assigneeIds, setAssigneeIds] = useState<string[]>([])
   const [dueDate, setDueDate] = useState(plusDaysIso(7))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const roster = privateMeeting
+    ? (meetingAttendees || [])
+    : (people || teams?.[targetCompanyId] || (targetCompanyId === company.id ? team : []))
+
+  useEffect(() => {
+    if (!issue?.meetingId) { setMeetingAttendees(null); setMeetingAttendeesError(null); return }
+    if (people) { setMeetingAttendees(people); setMeetingAttendeesError(null); return }
+    if (!issue.occurrenceDate) { setMeetingAttendees([]); setMeetingAttendeesError('This meeting date is missing, so the attendee list cannot be loaded.'); return }
+    let cancelled = false
+    setMeetingAttendees(null)
+    setMeetingAttendeesError(null)
+    getMeetingOccurrence(issue.meetingId, issue.occurrenceDate)
+      .then(occurrence => { if (!cancelled) setMeetingAttendees(occurrence.attendees || []) })
+      .catch(error => { if (!cancelled) { setMeetingAttendees([]); setMeetingAttendeesError(error instanceof Error ? error.message : 'Could not load the meeting attendees.') } })
+    return () => { cancelled = true }
+  }, [issue?.meetingId, issue?.occurrenceDate, people])
 
   const submit = async () => {
     if (!title.trim()) { setErr('A to-do needs a title.'); return }
     setBusy(true); setErr(null)
     try {
-      const stored = storedTodoAssignees(assigneeIds, id => team.find(person => person.id === id)?.name || '')
-      await createLinkedTodo({ issueId, companyId:company.id, title: title.trim(), ownerId: stored.ownerId, ownerName: stored.ownerName, assigneeIds: stored.assigneeIds, dueDate })
+      const stored = storedTodoAssignees(assigneeIds, id => roster.find(person => person.id === id)?.name || '')
+      await createLinkedTodo({ issueId, companyId: targetCompanyId, title: title.trim(), ownerId: stored.ownerId, ownerName: stored.ownerName, assigneeIds: stored.assigneeIds, dueDate })
       onDone?.()
       onClose()
     } catch (e: any) {
@@ -152,7 +175,9 @@ export function LinkedTodoModal({
       <div className="row2">
         <div className="field">
           <label>Assignees</label>
-          <AssigneePicker people={team} selected={assigneeIds} onChange={setAssigneeIds} disabled={busy} />
+          {privateMeeting && meetingAttendees === null && <p className="field__hint">Loading meeting attendees…</p>}
+          {meetingAttendeesError && <p className="field__hint">{meetingAttendeesError}</p>}
+          <AssigneePicker people={roster} selected={assigneeIds} onChange={setAssigneeIds} disabled={busy || (privateMeeting && meetingAttendees === null)} hint={privateMeeting ? 'Select everyone who owns this action item. A private meeting action item can be assigned only to people invited to this meeting.' : undefined} />
         </div>
         <div className="field">
           <label htmlFor="lt-due">Due</label>
