@@ -11,6 +11,8 @@ describe('all-time on-time track record',()=>{
  it('marks missing or invalid history as unscored instead of inventing completions',()=>{expect(todoTrackRecord(members,[todo({completedAt:null}),todo({dueDate:''}),todo({completedAt:'2026-02-30'})],today)[0]).toMatchObject({scored:0,unscored:3,rate:null})})
  it('does not score an unfinished item until its deadline has passed',()=>{expect(todoTrackRecord(members,[todo({status:'open',completedAt:null,dueDate:today})],today)[0].scored).toBe(0)})
  it('includes every current member and ignores other owners',()=>{const rows=todoTrackRecord(members,[todo({ownerId:'former'})],today);expect(rows.map(row=>row.id)).toEqual(['a','b']);expect(rows.every(row=>row.rate===null)).toBe(true)})
+ it('counts a multi-assignee item for every assigned current member',()=>{const rows=todoTrackRecord(members,[todo({ownerId:'a',assigneeIds:['a','b']})],today);expect(rows[0]).toMatchObject({onTime:1,scored:1,rate:1});expect(rows[1]).toMatchObject({onTime:1,scored:1,rate:1})})
+ it('still scores a legacy single-owner item from ownerId',()=>{expect(todoTrackRecord(members,[todo({ownerId:'b'})],today)[1]).toMatchObject({onTime:1,scored:1,rate:1})})
 })
 
 it('uses due-date windows and retains late completions in the original cohort',()=>{expect(todoTrackRecord(members,[todo({dueDate:'2026-08-11'}),todo({dueDate:'2026-08-12',completedAt:'2026-11-01'}),todo({dueDate:'2026-11-20'})],today,'3m')[0]).toMatchObject({onTime:0,scored:1});expect(todoTrackRecord(members,[todo({dueDate:'2026-10-11'}),todo()],today,'1m')[0].scored).toBe(1)})

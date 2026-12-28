@@ -602,6 +602,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .sort-control .select { width:auto; max-width:220px; }
 .rowitem__owner { display:flex; align-items:center; gap:9px; flex:0 0 170px; min-width:0; font-size:13px; color:var(--fg); }
 .rowitem__owner span:last-child { overflow-wrap:anywhere; }
+.assignee-picker { max-height: 220px; overflow-y: auto; }
 .rowitem__title-link, .detail-toggle, .date-edit { font:inherit; color:inherit; background:none; border:0; padding:0; text-align:left; cursor:pointer; }
 .rowitem__title-link:hover, .detail-toggle:hover, .date-edit:hover:not(:disabled) { color:var(--accent); text-decoration:underline; }
 .rowitem__title-link:focus-visible, .detail-toggle:focus-visible, .date-edit:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }

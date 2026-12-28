@@ -1,4 +1,5 @@
 import {emptyTimer,transition,validateAgenda} from './meetingModel'
+import {requestedTodoAssignees,storedTodoAssignees,validateTodoAssignees,todoAssigneeIds} from './todoAssignees'
 import type {AgendaQuestion,CapturedItem,ItemKind,TimerCommand,Workspace} from './meetingModel'
 export interface Team {id:string;name:string;people:{id:string;name:string}[]}
 export interface NativeItem extends CapturedItem {meetingSource?:CapturedItem['context'];meetingId?:string;occurrenceDate?:string;archivedAt?:string|null;[key:string]:unknown}
@@ -47,8 +48,21 @@ export function captureItem(store:Store,input:Record<string,unknown>,editing=fal
  const title=String(input.title??'').trim(),description=String(input.description??'');requireValue(title&&title.length<=2000&&description.length<=20000,'INVALID','Enter a title of up to 2000 characters and details of up to 20000 characters.')
  const sharedTeamIds=ids(input.sharedTeamIds??[]);for(const id of [...sharedTeamIds,...(current?.sharedTeamIds??[])])requireValue(store.teams.some(team=>team.id===id),'FORBIDDEN','Choose only teams you have access to.')
  const responsibleTeamId=kind==='issue'?String(input.responsibleTeamId??''):'';const responsible=store.teams.find(team=>team.id===responsibleTeamId);requireValue(!responsibleTeamId||responsible,'FORBIDDEN','Choose a responsible team you can access.')
- const people=[...scope.people,...store.teams.filter(team=>sharedTeamIds.includes(team.id)).flatMap(team=>team.people)];const ownerId=String(input.ownerId??'');const owner=people.find(person=>person.id===ownerId);requireValue(!ownerId||owner,'INVALID','The owner must be an attendee or a member of a disclosed team.')
- const item:NativeItem={...(current??{}),id:current?.id??store.newId(kind),companyId:scope.companyId,kind,title,description,ownerId,ownerName:owner?.name??'',responsibleTeamId,responsibleTeamName:responsible?.name??'',sharedTeamIds,context:current?.context??{sessionId:scope.key,meetingId:scope.meetingId,date:scope.date,sectionId:section.id,sectionLabel:section.label},rev:current?.rev??0,status:current?.status??(kind==='rock'?'on_track':'open'),meetingId:scope.meetingId,occurrenceDate:scope.date}
+ const people=[...scope.people,...store.teams.filter(team=>sharedTeamIds.includes(team.id)).flatMap(team=>team.people)];
+ let ownerId=String(input.ownerId??'');
+ let owner=people.find(person=>person.id===ownerId);
+ let assigneeIds:string[]|undefined;
+ let assigneeNames:string[]|undefined;
+ if(kind==='todo'){
+  try{
+   const previous=current?todoAssigneeIds(current):[];
+   const requested=requestedTodoAssignees({assigneeIds:input.assigneeIds,ownerId:input.ownerId,previous:current})||[];
+   assigneeIds=validateTodoAssignees(requested,previous,id=>people.some(person=>person.id===id));
+   const stored=storedTodoAssignees(assigneeIds,id=>people.find(person=>person.id===id)?.name||'');
+   ownerId=stored.ownerId;assigneeNames=stored.assigneeNames;owner=people.find(person=>person.id===ownerId);
+  }catch(error){throw new MeetingError('INVALID',String((error as Error).message||error))}
+ } else requireValue(!ownerId||owner,'INVALID','The owner must be an attendee or a member of a disclosed team.')
+ const item:NativeItem={...(current??{}),id:current?.id??store.newId(kind),companyId:scope.companyId,kind,title,description,ownerId,ownerName:owner?.name??'',...(kind==='todo'?{assigneeIds:assigneeIds||[],assigneeNames:assigneeNames||[]}:{}),responsibleTeamId,responsibleTeamName:responsible?.name??'',sharedTeamIds,context:current?.context??{sessionId:scope.key,meetingId:scope.meetingId,date:scope.date,sectionId:section.id,sectionLabel:section.label},rev:current?.rev??0,status:current?.status??(kind==='rock'?'on_track':'open'),meetingId:scope.meetingId,occurrenceDate:scope.date}
  item.meetingSource={...item.context};const saved=store.saveItem(scope.companyId,item,current?.rev);synchronizeDisclosures(store,saved,current);store.putSession({...value,rev:value.rev+1});return readWorkspace(store,input)
 }
 export function validateSavedAgenda(value:AgendaQuestion[]){return validateAgenda(value)}

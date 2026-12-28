@@ -18,6 +18,7 @@ import { Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, fmtDate, firstL
 import { MeetingForm, freqLabel } from './Meetings'
 import {useApp} from '../state'
 import {compareDates,compareNames,isOverdue} from '../lib/listModel'
+import {todoAssignedTo,todoAssigneeLabel} from '../../../platform/todoAssignees'
 import {useToday} from '../lib/useToday'
 import {VoiceDictationInput,VoiceDictationTextarea} from '../components/VoiceDictation'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
@@ -381,8 +382,8 @@ function TodosCard({ occ, onChange, onError }: CardProps) {
     try { await toggleTodoCompletion(todo, occ.meeting.companyId); onChange() } catch (e: any) { onError(e.message) }
   }
   const visible=occ.todos
-    .filter(todo=>(!mine||todo.ownerId===me.id)&&(!overdueOnly||isOverdue(todo,today)))
-    .sort((a,b)=>sort==='owner'?compareNames(a.ownerName,b.ownerName):sort==='owner-desc'?compareNames(b.ownerName,a.ownerName):compareDates(a.dueDate,b.dueDate,sort==='due-desc'))
+    .filter(todo=>(!mine||todoAssignedTo(todo,me.id))&&(!overdueOnly||isOverdue(todo,today)))
+    .sort((a,b)=>sort==='owner'?compareNames(todoAssigneeLabel(a),todoAssigneeLabel(b)):sort==='owner-desc'?compareNames(todoAssigneeLabel(b),todoAssigneeLabel(a)):compareDates(a.dueDate,b.dueDate,sort==='due-desc'))
   const open=visible.filter(todo=>todo.status==='open')
   const done=visible.filter(todo=>todo.status==='done')
   const sortButton=(key:'due'|'owner',reverse:'due-desc'|'owner-desc',label:string)=>{

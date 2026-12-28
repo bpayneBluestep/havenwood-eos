@@ -2,7 +2,7 @@ export type ItemKind = 'rock' | 'headline' | 'todo' | 'issue'
 export interface AgendaQuestion { id: string; label: string; seconds: number }
 export interface TimerState { status: 'idle'|'running'|'paused'|'ended'; activeId: string; elapsedMs: number; startedAt: number|null }
 export interface MeetingContext { meetingId: string; date: string; sectionId: string; sectionLabel: string; sessionId: string }
-export interface CapturedItem { id: string; kind: ItemKind; title: string; description: string; ownerId: string; ownerName: string; responsibleTeamId: string; responsibleTeamName: string; sharedTeamIds: string[]; context: MeetingContext; rev: number; status: string }
+export interface CapturedItem { id: string; kind: ItemKind; title: string; description: string; ownerId: string; ownerName: string; assigneeIds?: string[]; assigneeNames?: string[]; responsibleTeamId: string; responsibleTeamName: string; sharedTeamIds: string[]; context: MeetingContext; rev: number; status: string }
 export interface Workspace { id: string; meetingId: string; companyId: string; date: string; ownerId: string; ownerName: string; canControl: boolean; agenda: AgendaQuestion[]; timer: TimerState; items: CapturedItem[]; rev: number; serverNow: number }
 export type TimerCommand = {command:'configure';agenda:AgendaQuestion[]}|{command:'start'|'pause'|'resume'|'next'|'end'}|{command:'select';itemId:string}
 export const emptyTimer=():TimerState=>({status:'idle',activeId:'',elapsedMs:0,startedAt:null})

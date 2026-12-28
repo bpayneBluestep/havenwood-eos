@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { dropToIssue, createLinkedTodo } from '../api'
 import type { Origin } from '../api'
 import { useApp } from '../state'
-import { Modal, OwnerPicker, ErrorBanner, plusDaysIso } from '../lib/ui'
+import { Modal, ErrorBanner, plusDaysIso } from '../lib/ui'
+import AssigneePicker from './AssigneePicker'
+import {storedTodoAssignees} from '../../../platform/todoAssignees'
 import {VoiceDictationInput, VoiceDictationTextarea} from './VoiceDictation'
 
 /*
@@ -106,8 +108,7 @@ export function LinkedTodoModal({
 }) {
   const { team, company } = useApp()
   const [title, setTitle] = useState('')
-  const [ownerId, setOwnerId] = useState('')
-  const [ownerName, setOwnerName] = useState('')
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([])
   const [dueDate, setDueDate] = useState(plusDaysIso(7))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -116,7 +117,8 @@ export function LinkedTodoModal({
     if (!title.trim()) { setErr('A to-do needs a title.'); return }
     setBusy(true); setErr(null)
     try {
-      await createLinkedTodo({ issueId, companyId:company.id, title: title.trim(), ownerId, ownerName, dueDate })
+      const stored = storedTodoAssignees(assigneeIds, id => team.find(person => person.id === id)?.name || '')
+      await createLinkedTodo({ issueId, companyId:company.id, title: title.trim(), ownerId: stored.ownerId, ownerName: stored.ownerName, assigneeIds: stored.assigneeIds, dueDate })
       onDone?.()
       onClose()
     } catch (e: any) {
@@ -149,8 +151,8 @@ export function LinkedTodoModal({
       </div>
       <div className="row2">
         <div className="field">
-          <label>Owner</label>
-          <OwnerPicker team={team} value={ownerId} valueName={ownerName} onChange={(id, n) => { setOwnerId(id); setOwnerName(n) }} />
+          <label>Assignees</label>
+          <AssigneePicker people={team} selected={assigneeIds} onChange={setAssigneeIds} disabled={busy} />
         </div>
         <div className="field">
           <label htmlFor="lt-due">Due</label>

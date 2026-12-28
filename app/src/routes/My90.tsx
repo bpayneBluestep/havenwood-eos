@@ -18,6 +18,8 @@ import {
 } from '../lib/ui'
 import MilestoneDate from '../rocks/MilestoneDate'
 import {MilestoneOwner} from '../rocks/MilestoneOwner'
+import TodoAssignees from '../components/TodoAssignees'
+import {todoAssigneeLabel} from '../../../platform/todoAssignees'
 
 // Keep the editor dependencies off the Dashboard's first render.
 const TodoModal = lazy(async () => ({default: (await import('./Todos')).TodoModal}))
@@ -60,7 +62,7 @@ export default function My90() {
   const lateMilestones=allRockMilestones.filter(milestone=>!milestone.done&&milestone.dueDate&&milestone.dueDate<today).length
 
   const todoTable=useTableColumns(openTodos,[
-    {key:'owner',label:'Owner',kind:'select',value:t=>sortName(t.ownerId,t.ownerName)},
+    {key:'owner',label:'Owner',kind:'select',value:t=>todoAssigneeLabel(t) || sortName(t.ownerId,t.ownerName)},
     {key:'due',label:'Due date',kind:'date',value:t=>t.dueDate},
     {key:'team',label:'Team',kind:'select',value:t=>t.companyName||'Unassigned'},
     {key:'title',label:'Action Item',value:t=>t.title},
@@ -123,7 +125,7 @@ export default function My90() {
                   <div className="dashboard-action-row dashboard-action-row--head" role="row"><span/>{['owner','due','team','title'].map(key=><span key={key} role="columnheader" aria-sort={todoTable.ariaSort(key)}>{todoTable.header(key)}</span>)}</div>
                   {todoTable.rows.map(todo=><div role="row" key={todo.id} {...rowEditor(()=>setEditTodo(todo),!!todo.readOnly||!todo.companyId)} className={'dashboard-action-row'+(todo.dueDate&&todo.dueDate<today?' action-item-row--overdue':'')}>
                     <button className="check" aria-label={`Mark "${todo.title}" done`} disabled={!!todo.readOnly||!todo.companyId} onClick={async()=>{try{await toggleTodoCompletion(todo,todo.companyId||'');load()}catch(error){setErr((error as Error).message)}}}>✓</button>
-                    <span role="cell" className="dashboard-action-owner"><Avatar name={todo.ownerName} id={todo.ownerId} sm/><PersonName name={todo.ownerName} id={todo.ownerId}/></span>
+                    <span role="cell" className="dashboard-action-owner"><TodoAssignees todo={todo} compact/></span>
                     <span role="cell" className={dueClass(todo.dueDate,false)}>{todo.dueDate?fmtDate(todo.dueDate):'—'}</span>
                     <span role="cell" className="dashboard-action-team" title={todo.companyName}>{todo.companyName||'—'}</span>
                     <span role="cell" className="dashboard-action-title" title={todo.title}>{todo.title}</span>

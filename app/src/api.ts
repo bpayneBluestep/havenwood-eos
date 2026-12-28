@@ -1,5 +1,6 @@
 import {meetingActivityEnvelope,currentMeetingActivityScope} from './lib/meetingActivityScope'
 import {planRecurringCompletion} from '../../platform/itemRecurrence'
+import {todoAssigneeIds} from '../../platform/todoAssignees'
 import {todayIso} from './lib/ui'
 /*
  * The single seam between this SPA and the platform. Everything that reads or
@@ -432,6 +433,8 @@ export interface Todo {
   occurrenceDate?: string | null
   ownerId: string
   ownerName: string
+  assigneeIds?: string[]
+  assigneeNames?: string[]
   status: 'open' | 'done'
   dueDate: string | null
   personal: boolean
@@ -648,6 +651,7 @@ export async function completeTodo(todo: Todo, companyId: string): Promise<{comp
       description: todo.description,
       ownerId: todo.ownerId,
       ownerName: todo.ownerName,
+      assigneeIds: todoAssigneeIds(todo),
       dueDate: todo.dueDate,
       personal: todo.personal,
       recurrence: todo.recurrence,
@@ -665,6 +669,7 @@ export async function completeTodo(todo: Todo, companyId: string): Promise<{comp
     description: todo.description,
     ownerId: todo.ownerId,
     ownerName: todo.ownerName,
+    assigneeIds: todoAssigneeIds(todo),
     dueDate: plan.nextDueDate,
     personal: todo.personal,
     recurrence: plan.recurrence,
@@ -685,7 +690,7 @@ export async function toggleTodoCompletion(todo: Todo, companyId: string): Promi
   return {todo: completed, next}
 }
 
-export const createLinkedTodo = (fields: { issueId: string; companyId?: string; title: string; ownerId?: string; ownerName?: string; dueDate?: string }): Promise<{ todo: Todo; issue: Issue }> =>
+export const createLinkedTodo = (fields: { issueId: string; companyId?: string; title: string; ownerId?: string; ownerName?: string; assigneeIds?: string[]; dueDate?: string }): Promise<{ todo: Todo; issue: Issue }> =>
   post('createLinkedTodo', fields)
 
 export const getHeadlines = (companyId: string, unreadOnly = false): Promise<{ rows: Headline[] }> =>
@@ -1045,7 +1050,7 @@ export const reviewMeetingHeadline=(id:string,complete:boolean):Promise<unknown>
 
 export type {ArchiveSummary} from '../../platform/teamArchive'
 export interface TeamArchivePage {items:import('../../platform/teamArchive').ArchiveSummary[];total:number;offset:number;limit:number;hasMore:boolean}
-export interface TeamArchiveDetail {type:string;id:string;title:string;description:string;status:string;originalDate:string|null;archivedAt:string;sourceMeetingId:string|null;sourceActorId:string|null;ownerId:string;rev:number;canRestore:boolean;linkUrl:string;milestones:(Pick<Milestone,'id'|'title'|'dueDate'|'done'> & Partial<Pick<Milestone,'ownerId'|'ownerName'>>)[]}
+export interface TeamArchiveDetail {type:string;id:string;title:string;description:string;status:string;originalDate:string|null;archivedAt:string;sourceMeetingId:string|null;sourceActorId:string|null;ownerId:string;assigneeIds?:string[];rev:number;canRestore:boolean;linkUrl:string;milestones:(Pick<Milestone,'id'|'title'|'dueDate'|'done'> & Partial<Pick<Milestone,'ownerId'|'ownerName'>>)[]}
 export const getTeamArchive=(companyId:string,filters:Partial<import('../../platform/teamArchive').ArchiveQuery>={}):Promise<TeamArchivePage>=>get('teamArchive',{companyId,...filters})
 export const getTeamArchiveDetail=(companyId:string,type:string,id:string):Promise<TeamArchiveDetail>=>get('teamArchiveDetail',{companyId,type,id})
 export const restoreArchivedItem=(companyId:string,type:string,id:string,rev:number):Promise<{type:string;id:string;teamId:string;rev:number;archivedAt:null;completionPreserved:true;warning:string|null}>=>post('restoreArchivedItem',{companyId,type,id,rev})

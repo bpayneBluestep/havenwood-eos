@@ -5,12 +5,15 @@ import QuickCreateButtons from '../components/QuickCreateButtons'
 import FollowupContext from '../meetings/FollowupContext'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getTodos, peekTodos, saveTodo, toggleTodoCompletion } from '../api'
-import type { Todo } from '../api'
+import type {Person, Todo} from '../api'
 import { useApp } from '../state'
 import {
-  Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, OwnerPicker, RowMenu,
+  Avatar, Empty, ErrorBanner, Loading, Modal, PersonName, RowMenu,
   dueClass, fmtDate, plusDaysIso,
 } from '../lib/ui'
+import AssigneePicker from '../components/AssigneePicker'
+import TodoAssignees from '../components/TodoAssignees'
+import {storedTodoAssignees, todoAssigneeIds, todoAssigneeLabel} from '../../../platform/todoAssignees'
 import { DropToIssueModal } from '../components/DropToIssue'
 import CadenceBuilder, {recurrencePayload} from '../components/CadenceBuilder'
 import type {ItemRecurrence} from '../../../platform/itemRecurrence'
@@ -73,7 +76,7 @@ export default function Todos({embedded=false,companyId,initialRows}:{embedded?:
     catch (e: any) { setErr(e.message); load() }
   }
 
-  const visible = (rows || []).filter(row => !overdueOnly || isOverdue(row, today)).sort((a, b) => sort === 'owner' ? compareNames(a.ownerName, b.ownerName) : sort === 'owner-desc' ? compareNames(b.ownerName, a.ownerName) : compareDates(a.dueDate, b.dueDate, sort === 'due-desc'))
+  const visible = (rows || []).filter(row => !overdueOnly || isOverdue(row, today)).sort((a, b) => sort === 'owner' ? compareNames(todoAssigneeLabel(a), todoAssigneeLabel(b)) : sort === 'owner-desc' ? compareNames(todoAssigneeLabel(b), todoAssigneeLabel(a)) : compareDates(a.dueDate, b.dueDate, sort === 'due-desc'))
   const open = visible.filter(row => row.status === 'open')
   const done = visible.filter(row => row.status === 'done')
 
@@ -187,7 +190,7 @@ export function TodoRow({
       >
         ✓
       </button>
-      <div className="rowitem__owner"><Avatar name={todo.ownerName} id={todo.ownerId} sm/><PersonName name={todo.ownerName} id={todo.ownerId}/></div>
+      <div className="rowitem__owner"><TodoAssignees todo={todo} compact/></div>
       <div className="rowitem__main">
         <div className="rowitem__title">
           {onEdit ? <button type="button" className="rowitem__title-link" onClick={onEdit}>{todo.title}</button> : todo.title}<FollowupContext hideOwner item={todo}/>
@@ -235,12 +238,15 @@ export function TodoModal({
   onClose: () => void
   onSaved: () => void
 }) {
-  const {companies,itemTeamMapping} = useApp()
+  const {companies,itemTeamMapping,teams,team:currentTeam,company,me} = useApp()
   const privateMeetingScope=meetingScope||(initial?.meetingId?{meetingId:initial.meetingId,occurrenceDate:initial.occurrenceDate||''}:undefined)
   const [title, setTitle] = useState(initial?.title || '')
   const [description, setDescription] = useState(initial?.description || '')
-  const [ownerId, setOwnerId] = useState(initial?.ownerId || defaultOwnerId || '')
-  const [ownerName, setOwnerName] = useState(initial?.ownerName || defaultOwnerName || '')
+  const [assigneeIds, setAssigneeIds] = useState<string[]>(() => {
+    const existing = initial ? todoAssigneeIds(initial) : []
+    if (existing.length) return existing
+    return defaultOwnerId ? [defaultOwnerId] : []
+  })
   const [dueDate, setDueDate] = useState(initial?.dueDate || plusDaysIso(7))
   const [personal, setPersonal] = useState(!!initial?.personal)
   const [assignedTeamIds, setAssignedTeamIds] = useState<string[] | undefined>(initial?.assignedTeamIds ?? (privateMeetingScope?[]:[companyId]))
@@ -248,6 +254,18 @@ export function TodoModal({
   const [recurrence, setRecurrence] = useState<ItemRecurrence | null>(initial?.recurrence || null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+
+  const teamRoster = privateMeetingScope
+    ? team
+    : (teams?.[companyId] || (companyId === company.id ? currentTeam : team))
+  const displayTeamIds = assignedTeamIds && assignedTeamIds.length ? assignedTeamIds : [companyId]
+  const accessiblePeople = Object.values(teams || {}).flat()
+  const assigneePeople = [...new Map<string, Person>([
+    ...teamRoster,
+    ...(!privateMeetingScope ? displayTeamIds.flatMap(id => teams?.[id] || []) : []),
+    ...accessiblePeople,
+    ...assigneeIds.map(id => teamRoster.find(person => person.id === id) || accessiblePeople.find(person => person.id === id) || {id, name: (initial?.assigneeNames || [])[assigneeIds.indexOf(id)] || initial?.ownerName || id}),
+  ].map(person => [person.id, person])).values()]
 
   const readOnly = !!initial?.readOnly
   const submit = async () => {
@@ -260,9 +278,13 @@ export function TodoModal({
       try { schedule = recurrencePayload(recurring, recurrence) }
       catch (error: any) { setErr(error.message || 'Check the recurrence settings.'); setBusy(false); return }
       const due = schedule?.start || dueDate
+      const stored = storedTodoAssignees(personal && !privateMeetingScope ? [me.id || assigneeIds[0] || ''] : assigneeIds, id => {
+        const person = assigneePeople.find(member => member.id === id)
+        return person?.name || (id === defaultOwnerId ? defaultOwnerName : '') || (id === me.id ? me.name : '')
+      })
       await saveTodo({
         companyId, id: initial?.id, rev: initial?.rev,
-        title: title.trim(), description, ownerId, ownerName, dueDate: due, personal:privateMeetingScope?false:personal,
+        title: title.trim(), description, ownerId: stored.ownerId, ownerName: stored.ownerName, assigneeIds: stored.assigneeIds, dueDate: due, personal:privateMeetingScope?false:personal,
         ...(privateMeetingScope?privateMeetingScope:{}),
         recurrence: schedule,
         ...(!personal&&((!!privateMeetingScope&&itemTeamMapping)||(!privateMeetingScope&&!initial?.meetingId))?{assignedTeamIds}:{}),
@@ -298,8 +320,10 @@ export function TodoModal({
       </div>
       <div className="row2">
         <div className="field">
-          <label>Owner</label>
-          <OwnerPicker team={team} value={ownerId} valueName={ownerName} onChange={(id, n) => { setOwnerId(id); setOwnerName(n) }} />
+          <label>Assignees</label>
+          {personal && !privateMeetingScope
+            ? <p className="field__hint">Personal action items stay assigned to you.</p>
+            : <AssigneePicker people={assigneePeople} selected={assigneeIds} selectedNames={initial?.assigneeNames || (initial?.ownerName ? [initial.ownerName] : [])} onChange={setAssigneeIds} disabled={busy || readOnly} />}
         </div>
         <div className="field">
           <label htmlFor="t-due">Due</label>
