@@ -466,6 +466,7 @@ describe('live meetings and action items',()=>{
   api.liveSessionAction.mockResolvedValueOnce({
    ...session, yourTacticalRating:choices,
    participants:[session.participants[0], {...attendee,rating:8}],
+   tacticalRatingSummary:{count:1,categoryAverages:choices,composite:8},
   })
   render(<MemoryRouter><LiveMeetings companyId="source" requestedSessionId="live"/></MemoryRouter>)
   const user = userEvent.setup()
@@ -501,6 +502,7 @@ describe('live meetings and action items',()=>{
   await screen.findByText('Could not save rating')
   expect(save.disabled).toBe(false)
   expect(screen.getByText('Your score 8/10')).toBeTruthy()
+  expect(screen.queryByRole('region',{name:'Composite team score'})).toBeNull()
   await user.click(save)
   await screen.findByText('Saved rating 8/10')
   expect(api.liveSessionAction).toHaveBeenLastCalledWith(expect.objectContaining({command:'rate',sessionId:'live',tacticalRatingChoices:choices}))
@@ -508,6 +510,10 @@ describe('live meetings and action items',()=>{
   expect(screen.getByText('· 9/10')).toBeTruthy()
   expect(screen.getByText('· 8/10')).toBeTruthy()
   expect(save.disabled).toBe(true)
+  const summary = within(screen.getByRole('region',{name:'Composite team score'}))
+  expect(summary.getByText('1 complete rating')).toBeTruthy()
+  expect(summary.getByText('8/10')).toBeTruthy()
+  expect(summary.getAllByRole('definition').map(value=>value.textContent)).toEqual(['8/10','2/2','1/2','1/2','2/2','2/2'])
  })
  it('does not show the form to a person who never joined the Tactical meeting', async () => {
   state.current.liveMeetings = true

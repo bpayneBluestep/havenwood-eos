@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {defaultLiveSections,changeLiveSection,liveSectionMs,validateLiveRating,uniqueLiveParticipants,liveTotalMs,validateLiveTangent,meetingArchiveSource,issueDiscussionMs,issueDiscussionColor} from './liveSessionModel'
+import {defaultLiveSections,changeLiveSection,liveSectionMs,validateLiveRating,uniqueLiveParticipants,liveTotalMs,validateLiveTangent,meetingArchiveSource,issueDiscussionMs,issueDiscussionColor,summarizeTacticalRatings} from './liveSessionModel'
 import type {LiveSession} from './liveSessionModel'
 const session=():LiveSession=>({id:'s',title:'Example meeting',companyId:'team',meetingId:'',date:'2026-11-12',hostId:'host',hostName:'Host',status:'running',activeIndex:0,activeStartedAt:1000,startedAt:1000,endedAt:null,sections:defaultLiveSections(),rev:1})
 describe('live meeting timer',()=>{
@@ -99,6 +99,32 @@ describe('Tactical meeting ratings', () => {
 
  it('keeps the numeric rating for other saved meeting types', () => {
   expect(validateLiveRating({...ready,meetingTypeId:'custom-team'},'host',host,7)).toEqual({rating:7})
+ })
+
+ it('averages the five category scores and total from complete ratings only', () => {
+  const rated = [
+   {...host[0], ...validateLiveRating(ready,'host',host,undefined,example)},
+   {userId:'member',name:'Member',joinedAt:2000,updatedAt:8000,rating:5,tacticalRatingChoices:{timeliness:0,personalFocus:2,l10Format:1,teamHealth:1,feeling:1} as const},
+   {userId:'legacy',name:'Legacy',joinedAt:2100,updatedAt:8100,rating:10},
+   {userId:'unrated',name:'Unrated',joinedAt:2200,updatedAt:2200,rating:null},
+  ]
+  expect(summarizeTacticalRatings(rated)).toEqual({
+   count:2,
+   categoryAverages:{timeliness:1,personalFocus:1.5,l10Format:1,teamHealth:1.5,feeling:1.5},
+   composite:6.5,
+  })
+  expect(summarizeTacticalRatings(rated.slice(2))).toBeUndefined()
+ })
+
+ it('counts a revised rating once and includes zeroes', () => {
+  const first = {...host[0], ...validateLiveRating(ready,'host',host,undefined,example)}
+  const revised = {
+   ...first, rating:0, updatedAt:first.updatedAt+1000,
+   tacticalRatingChoices:{timeliness:0,personalFocus:0,l10Format:0,teamHealth:0,feeling:0} as const,
+  }
+  expect(summarizeTacticalRatings(uniqueLiveParticipants(ready,[first,revised]))).toEqual({
+   count:1, categoryAverages:revised.tacticalRatingChoices, composite:0,
+  })
  })
 })
 

@@ -4,12 +4,18 @@ export interface LiveCompletionArchive {items?:{kind:string;id:string;title:stri
 export interface LiveSession {completionArchive?:LiveCompletionArchive;teamContent?:boolean;previousSessionId?:string;supersededBy?:string;meetingTypeId?:string;meetingTypeName?:string;id:string;title:string;companyId:string;meetingId:string;date:string;hostId:string;hostName:string;status:'running'|'paused'|'ended';activeIndex:number;activeStartedAt:number|null;startedAt:number;endedAt:number|null;sections:LiveSection[];rev:number}
 export interface LiveParticipant {lastSeenAt?:number;userId:string;name:string;joinedAt:number;rating:number|null;updatedAt:number}
 export interface LiveTangent {id:string;userId:string;name:string;calledAt:number}
-export interface LiveSessionView extends LiveSession {tangents?:LiveTangent[];participants:LiveParticipant[];yourTacticalRating?:TacticalRatingChoices;joined:boolean;canControl:boolean;canEnd?:boolean;issueTimerEnabled?:boolean;serverNow:number}
+export interface LiveSessionView extends LiveSession {tangents?:LiveTangent[];participants:LiveParticipant[];yourTacticalRating?:TacticalRatingChoices;tacticalRatingSummary?:TacticalRatingSummary;joined:boolean;canControl:boolean;canEnd?:boolean;issueTimerEnabled?:boolean;serverNow:number}
 
 export const TACTICAL_RATING_CATEGORIES = ['timeliness', 'personalFocus', 'l10Format', 'teamHealth', 'feeling'] as const
 export type TacticalRatingCategory = typeof TACTICAL_RATING_CATEGORIES[number]
 export type TacticalRatingPoints = 0 | 1 | 2
 export type TacticalRatingChoices = Record<TacticalRatingCategory, TacticalRatingPoints>
+
+export interface TacticalRatingSummary {
+ count: number
+ categoryAverages: Record<TacticalRatingCategory, number>
+ composite: number
+}
 
 export interface LiveRating {
  rating: number
@@ -39,6 +45,22 @@ export function readTacticalRatingChoices(input: unknown): TacticalRatingChoices
 
 export function tacticalRatingTotal(choices: TacticalRatingChoices): number {
  return TACTICAL_RATING_CATEGORIES.reduce((total, category) => total + choices[category], 0)
+}
+
+export function summarizeTacticalRatings(participants: StoredLiveParticipant[]): TacticalRatingSummary | undefined {
+ const ratings = participants.flatMap(participant => {
+  const choices = readTacticalRatingChoices(participant.tacticalRatingChoices)
+  return choices ? [choices] : []
+ })
+ const count = ratings.length
+ if (!count) return
+
+ const categoryAverages = Object.fromEntries(TACTICAL_RATING_CATEGORIES.map(category => {
+  const points = ratings.reduce((sum, choices) => sum + choices[category], 0)
+  return [category, points / count]
+ })) as TacticalRatingSummary['categoryAverages']
+ const composite = ratings.reduce((sum, choices) => sum + tacticalRatingTotal(choices), 0) / count
+ return {count, categoryAverages, composite}
 }
 export const defaultLiveSections=():LiveSection[]=>[
  {id:'segue',label:'Segue',minutes:5,spentMs:0},

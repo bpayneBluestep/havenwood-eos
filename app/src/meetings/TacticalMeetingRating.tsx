@@ -3,7 +3,7 @@ import {
  TACTICAL_RATING_CATEGORIES, readTacticalRatingChoices, tacticalRatingTotal,
 } from '../../../platform/liveSessionModel'
 import type {
- TacticalRatingCategory, TacticalRatingChoices, TacticalRatingPoints,
+ TacticalRatingCategory, TacticalRatingChoices, TacticalRatingPoints, TacticalRatingSummary,
 } from '../../../platform/liveSessionModel'
 
 const categories: Record<TacticalRatingCategory, {label: string; prompt: string}> = {
@@ -36,6 +36,29 @@ const options: {label: string; points: TacticalRatingPoints}[] = [
 ]
 
 const l10Video = 'https://www.youtube.com/watch?v=1_iAxgB5k-k&pp=ygUWTDEwIG1lZXRpbmcgZ3VpZGVsaW5lcw%3D%3D'
+const scoreFormat = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2})
+
+export function TacticalTeamScore({summary}: {summary: TacticalRatingSummary}) {
+ const heading = useId()
+ const {count, categoryAverages, composite} = summary
+
+ return <section className="tactical-team-score" aria-labelledby={heading}>
+  <div className="tactical-team-score__head">
+   <h3 id={heading}>Composite team score</h3>
+   <p className="muted">{count} {count === 1 ? 'complete rating' : 'complete ratings'}</p>
+  </div>
+  <dl>
+   <div className="tactical-team-score__total">
+    <dt>Overall average</dt>
+    <dd>{scoreFormat.format(composite)}/10</dd>
+   </div>
+   {TACTICAL_RATING_CATEGORIES.map(category => <div key={category}>
+    <dt>{categories[category].label}</dt>
+    <dd>{scoreFormat.format(categoryAverages[category])}/2</dd>
+   </div>)}
+  </dl>
+ </section>
+}
 
 function L10Guidelines() {
  return <details className="meeting-rating__guidelines">

@@ -37,6 +37,14 @@
 .meeting-rating__footer { display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; padding-top:8px; border-top:1px solid var(--border); }
 .meeting-rating__footer [role="status"] { display:flex; gap:2px 12px; align-items:baseline; flex-wrap:wrap; }
 @container (max-width:37rem) { .meeting-rating__category { grid-template-columns:minmax(0,1fr); } }
+.tactical-team-score { margin-top:14px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; }
+.tactical-team-score__head { display:flex; gap:4px 12px; align-items:baseline; flex-wrap:wrap; }
+.tactical-team-score__head h3,.tactical-team-score__head p { margin:0; }
+.tactical-team-score dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr)); margin:8px 0 0; gap:4px 12px; }
+.tactical-team-score dl > div { padding:4px 0; }
+.tactical-team-score dt { color:var(--muted); font-size:12px; }
+.tactical-team-score dd { margin:0; font-weight:600; font-variant-numeric:tabular-nums; }
+.tactical-team-score__total dd { color:var(--accent); }
 @media(max-width:700px) { .live-meeting__columns {grid-template-columns:1fr;} }
 
 .live-meeting__content { margin-top:20px; min-width:0; }
