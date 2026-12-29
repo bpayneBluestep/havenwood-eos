@@ -470,6 +470,22 @@ describe('live meetings and action items',()=>{
   render(<MemoryRouter><LiveMeetings companyId="source" requestedSessionId="live"/></MemoryRouter>)
   const user = userEvent.setup()
   await screen.findByRole('heading',{name:'Rate this Tactical meeting'})
+  const ratingForm = within(screen.getByRole('region',{name:'Rate this Tactical meeting'}))
+  for (const label of ['Timeliness','Personal focus','L10 format','Team health','Feeling']) {
+   const group = within(ratingForm.getByRole('group',{name:label}))
+   expect(group.getByText('Select the percent achievement in this category')).toBeTruthy()
+  }
+  expect(ratingForm.getByRole('link',{name:'Watch the L10 video'}).getAttribute('href')).toBe(
+   'https://www.youtube.com/watch?v=1_iAxgB5k-k&pp=ygUWTDEwIG1lZXRpbmcgZ3VpZGVsaW5lcw%3D%3D',
+  )
+  const guidelines = ratingForm.getByText('L10 guidelines',{exact:true})
+  expect(guidelines.parentElement?.hasAttribute('open')).toBe(false)
+  await user.click(guidelines)
+  expect(guidelines.parentElement?.hasAttribute('open')).toBe(true)
+  expect(ratingForm.getByRole('heading',{name:'Roles & Attendance Rules'})).toBeTruthy()
+  expect(ratingForm.getByText('Bottlenecks go in permanent headlines.')).toBeTruthy()
+  await user.click(guidelines)
+  expect(guidelines.parentElement?.hasAttribute('open')).toBe(false)
   expect(screen.getByText('· 9/10')).toBeTruthy()
   const save = screen.getByRole<HTMLButtonElement>('button',{name:'Save rating'})
   const answer = (category:string, percent:string) => user.click(within(screen.getByRole('group',{name:category})).getByRole('radio',{name:percent}))
