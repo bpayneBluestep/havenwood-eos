@@ -143,7 +143,7 @@ export default function My90() {
             <div className="card__body--flush">
               {rockTable.summary}
               {data.rocks.length === 0 ? (
-                <Empty title="You don't own a rock this quarter" />
+                <Empty title="You have no Rocks to review" />
               ) : (
                 <div className="dashboard-action-table" role="table" aria-label="My Rocks">
                   <div className="dashboard-action-row dashboard-rock-row dashboard-action-row--head" role="row"><span role="columnheader" aria-label="Expand milestones"/>{['owner','due','team','title','milestones','status'].map(key=><span key={key} role="columnheader" aria-sort={rockTable.ariaSort(key)}>{rockTable.header(key)}</span>)}</div>
