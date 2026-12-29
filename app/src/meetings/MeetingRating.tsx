@@ -36,7 +36,7 @@ const options: {label: string; points: MeetingRatingPoints}[] = [
 ]
 
 const l10Video = 'https://www.youtube.com/watch?v=1_iAxgB5k-k&pp=ygUWTDEwIG1lZXRpbmcgZ3VpZGVsaW5lcw%3D%3D'
-const scoreFormat = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2})
+const scoreFormat = new Intl.NumberFormat(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1})
 
 export function CompositeMeetingScore({format, summary}: {format: MeetingRatingFormat; summary: MeetingRatingSummary}) {
  const heading = useId()
@@ -46,17 +46,18 @@ export function CompositeMeetingScore({format, summary}: {format: MeetingRatingF
   <div className="meeting-rating-summary__head">
    <h3 id={heading}>{format === 'tactical' ? 'Composite team score' : 'Composite one-on-one score'}</h3>
    <p className="muted">{count} {count === 1 ? 'complete rating' : 'complete ratings'}</p>
+   <p className="muted">Category scores are out of 2.</p>
   </div>
   <dl>
    <div className="meeting-rating-summary__total">
-    <dt>Overall average</dt>
-    <dd>{scoreFormat.format(composite)}/{meetingRatingMax(format)}</dd>
+    <dt>Overall average (out of {meetingRatingMax(format)})</dt>
+    <dd>{scoreFormat.format(composite)}</dd>
    </div>
    {meetingRatingCategories(format).map(category => {
     const average = categoryAverages[category]
     return average === undefined ? null : <div key={category}>
      <dt>{categories[category].label}</dt>
-     <dd>{scoreFormat.format(average)}/2</dd>
+     <dd>{scoreFormat.format(average)}</dd>
     </div>
    })}
   </dl>

@@ -454,13 +454,18 @@ describe('live meetings and action items',()=>{
  })
  it('requires four one-on-one answers and shows the composite out of eight', async () => {
   state.current.liveMeetings = true
-  const host = {...live().participants[0],rating:9}
+  const host = {...live().participants[0],rating:6,ratingMax:8}
   const attendee = {userId:'a',name:'Owner A',joinedAt:2,rating:6,updatedAt:2}
-  const session = {...live(),meetingId:'private',meetingTypeId:'one-on-one',status:'ended' as const,joined:true,participants:[host,attendee]}
+  const session = {
+   ...live(), meetingId:'private', meetingTypeId:'one-on-one', status:'ended' as const,
+   joined:true, participants:[host,attendee],
+   oneOnOneRatingSummary:{count:1,categoryAverages:{timeliness:1,personalFocus:2,teamHealth:1,feeling:2},composite:6},
+  }
   const choices = {timeliness:2,personalFocus:1,teamHealth:2,feeling:2}
   api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()})
   api.liveSessionAction.mockResolvedValue({
-   ...session, yourOneOnOneRating:choices, oneOnOneRatingSummary:{count:1,categoryAverages:choices,composite:7},
+   ...session, yourOneOnOneRating:choices,
+   oneOnOneRatingSummary:{count:2,categoryAverages:{timeliness:1.5,personalFocus:1.5,teamHealth:1.5,feeling:2},composite:6.5},
    participants:[host,{...attendee,rating:7,ratingMax:8}],
   })
   render(<MemoryRouter><LiveMeetings companyId="source" meetingId="private" requestedSessionId="live"/></MemoryRouter>)
@@ -482,11 +487,13 @@ describe('live meetings and action items',()=>{
   await user.click(save)
   await form.findByText('Saved rating 7/8')
   expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'rate',meetingId:'private',ratingChoices:choices}))
-  expect(screen.getByText('· 9/10')).toBeTruthy()
+  expect(screen.getByText('· 6/8')).toBeTruthy()
   expect(screen.getByText('· 7/8')).toBeTruthy()
   const summary = within(screen.getByRole('region',{name:'Composite one-on-one score'}))
-  expect(summary.getByText('1 complete rating')).toBeTruthy()
-  expect(summary.getAllByRole('definition').map(value=>value.textContent)).toEqual(['7/8','2/2','1/2','2/2','2/2'])
+  expect(summary.getByText('2 complete ratings')).toBeTruthy()
+  expect(summary.getByText('Overall average (out of 8)')).toBeTruthy()
+  expect(summary.getByText('Category scores are out of 2.')).toBeTruthy()
+  expect(summary.getAllByRole('definition').map(value=>value.textContent)).toEqual(['6.5','1.5','1.5','1.5','2.0'])
  })
  it('requires all five Tactical answers and saves them without replacing existing participant ratings', async () => {
   state.current.liveMeetings = true
@@ -548,8 +555,8 @@ describe('live meetings and action items',()=>{
   expect(save.disabled).toBe(true)
   const summary = within(screen.getByRole('region',{name:'Composite team score'}))
   expect(summary.getByText('1 complete rating')).toBeTruthy()
-  expect(summary.getByText('8/10')).toBeTruthy()
-  expect(summary.getAllByRole('definition').map(value=>value.textContent)).toEqual(['8/10','2/2','1/2','1/2','2/2','2/2'])
+  expect(summary.getByText('Overall average (out of 10)')).toBeTruthy()
+  expect(summary.getAllByRole('definition').map(value=>value.textContent)).toEqual(['8.0','2.0','1.0','1.0','2.0','2.0'])
  })
  it('does not show the form to a person who never joined the Tactical meeting', async () => {
   state.current.liveMeetings = true
