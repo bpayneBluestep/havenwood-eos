@@ -39,7 +39,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  const [sessions,setSessions]=useState<LiveSessionView[]>([]),[selected,setSelected]=useState<string|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [meetingData,setMeetingData]=useState<{sessionId:string;data:L10Data}|null>(null)
  const [itemRevision,setItemRevision]=useState(0)
- const [meetingTypes,setMeetingTypes]=useState<MeetingType[]>(defaultMeetingTypes),[meetingTypeId,setMeetingTypeId]=useState(fixedMeetingTypeId || (meetingId?'one-on-one':'l10')),[teamBusy,setTeamBusy]=useState(false),[showRecaps,setShowRecaps]=useState(false)
+ const [meetingTypes,setMeetingTypes]=useState<MeetingType[]>(defaultMeetingTypes),[chosenMeetingTypeId,setMeetingTypeId]=useState<string>(),[teamBusy,setTeamBusy]=useState(false),[showRecaps,setShowRecaps]=useState(false)
  useEffect(()=>{let active=true;void getMeetingTypes(companyId).then(catalog=>{if(active)setMeetingTypes(catalog.types)}).catch(()=>{});return()=>{active=false}},[companyId])
  const [viewedIndex,setViewedIndex]=useState<number|null>(null)
  const [tangentBusy,setTangentBusy]=useState(false)
@@ -138,11 +138,13 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  const agendaIndex=agenda.findIndex(section=>section.index===session?.activeIndex)
  const previous=agenda[agendaIndex-1]
  const next=agenda[agendaIndex+1]
+ const roster=teams?.[companyId] ?? (company?.id===companyId?team:[]) ?? []
  const types=meetingTypes.filter(type=>!type.templateOnly&&(fixedMeetingTypeId?type.id===fixedMeetingTypeId:meetingId?type.scope==='private':true))
+ const defaultMeetingTypeId=fixedMeetingTypeId || (meetingId || roster.length===2 ? 'one-on-one' : 'l10')
+ const meetingTypeId=chosenMeetingTypeId ?? defaultMeetingTypeId
  const selectedMeetingType=types.find(type=>type.id===meetingTypeId)
  const listed=sessions.filter(session=>showRecaps||session.status!=='ended')
  const sidebar=document.getElementById('live-meeting-sidebar')
- const roster=teams?.[companyId]||(company?.id===companyId?team:[])||[]
  const agendaView=session && <LiveMeetingAgenda session={session} agenda={agenda} reviewIndex={reviewIndex} busy={busy} serverOffset={offset.current} onSelect={index=>session.canControl?void act('select',session,{index}):setViewedIndex(index)}/>
  const sectionContext=useMemo(()=>({section:currentKind,preloadInactive:!meetingId||!!session?.teamContent}),[currentKind,meetingId,session?.teamContent])
  const issueTimer = session?.issueTimerEnabled && currentKind === 'ids' ? {

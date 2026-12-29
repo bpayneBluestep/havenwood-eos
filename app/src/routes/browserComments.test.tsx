@@ -447,7 +447,7 @@ describe('live meetings and action items',()=>{
   state.current.liveMeetings=true;const session=live();api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue({...session,joined:true,participants:[...session.participants,{userId:'a',name:'Owner A',joinedAt:2,rating:null,updatedAt:2}]});render(<LiveMeetings companyId="source"/>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Join meeting'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'join',sessionId:'live'})));expect(screen.getByRole('complementary',{name:'Meeting agenda'})).toBeTruthy();expect(screen.getByRole('button',{name:'Next'})).toBeTruthy()
  })
  it('starts a shared meeting and gives the facilitator timer controls',async()=>{
-  state.current.liveMeetings=true;api.getLiveSessions.mockResolvedValue({sessions:[],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue({...live(),hostId:'a',hostName:'Owner A',joined:true,canControl:true});render(<LiveMeetings companyId="source"/>);const user=userEvent.setup();await user.click(screen.getByRole('button',{name:'Start a meeting'}));await screen.findByRole('button',{name:'Next'});expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'start',companyId:'source'}));await user.click(screen.getByRole('button',{name:'Pause'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'pause',sessionId:'live',rev:1})))
+  state.current.liveMeetings=true;api.getLiveSessions.mockResolvedValue({sessions:[],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue({...live(),hostId:'a',hostName:'Owner A',joined:true,canControl:true});render(<LiveMeetings companyId="source"/>);const user=userEvent.setup();await user.selectOptions(screen.getByLabelText('Meeting type'),'l10');await user.click(screen.getByRole('button',{name:'Start a meeting'}));await screen.findByRole('button',{name:'Next'});expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'start',companyId:'source',meetingTypeId:'l10'}));await user.click(screen.getByRole('button',{name:'Pause'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'pause',sessionId:'live',rev:1})))
  })
  it('keeps the 1–10 rating for joined custom meeting participants',async()=>{
   state.current.liveMeetings=true;const session={...live(),meetingId:'private',meetingTypeId:'custom-private',status:'ended' as const,joined:true,participants:[...live().participants,{userId:'a',name:'Owner A',joinedAt:2,rating:null,updatedAt:2}]};api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue(session);render(<MemoryRouter><LiveMeetings companyId="source" meetingId="private"/></MemoryRouter>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Past meetings'}));await user.click(await screen.findByRole('button',{name:'View recap'}));const ratings=within(screen.getByRole('group',{name:'Your meeting rating'}));expect(ratings.getAllByRole('button')).toHaveLength(10);await user.click(ratings.getByRole('button',{name:'9'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'rate',rating:9})))
@@ -695,8 +695,42 @@ describe('live meetings and action items',()=>{
 })
 
 describe('meeting lobby and type settings',()=>{
+ it('defaults a two-member team to One-on-one and opens the private meeting form',async()=>{
+  state.current.liveMeetings=true
+  api.getLiveSessions.mockResolvedValue({serverNow:Date.now(),sessions:[]})
+  render(<MemoryRouter><Meetings/></MemoryRouter>)
+  expect((screen.getByLabelText('Meeting type') as HTMLSelectElement).value).toBe('one-on-one')
+  const user=userEvent.setup()
+  await user.click(screen.getByRole('button',{name:'Start private meeting'}))
+  const form=within(await screen.findByRole('dialog',{name:'Start private meeting'}))
+  await waitFor(()=>expect((form.getByLabelText('Scheduled meeting type') as HTMLSelectElement).value).toBe('one-on-one'))
+  expect(form.getAllByRole<HTMLInputElement>('checkbox').map(input=>input.checked)).toEqual([true,true])
+  expect(api.liveSessionAction).not.toHaveBeenCalled()
+ })
+ it('uses the selected roster and recalculates the default after switching teams',async()=>{
+  const otherTeam=state.current.companies[1]
+  const otherRoster=[...people,{id:'c',name:'Member C'}]
+  state.current.liveMeetings=true
+  state.current.multiCompany=true
+  state.current.teams={source:people,second:otherRoster}
+  state.current.setCompanyId=(id:string)=>{state.current.company=id==='source'?company:otherTeam}
+  api.getLiveSessions.mockResolvedValue({serverNow:Date.now(),sessions:[]})
+  const page=<MemoryRouter><Meetings/></MemoryRouter>
+  const view=render(page)
+  const user=userEvent.setup()
+  const meetingType=()=>screen.getByLabelText('Meeting type') as HTMLSelectElement
+  await user.selectOptions(meetingType(),'l10')
+  expect(meetingType().value).toBe('l10')
+  await user.selectOptions(screen.getByLabelText('Team'),'second')
+  view.rerender(<MemoryRouter><Meetings/></MemoryRouter>)
+  expect(meetingType().value).toBe('l10')
+  await user.selectOptions(screen.getByLabelText('Team'),'source')
+  view.rerender(<MemoryRouter><Meetings/></MemoryRouter>)
+  expect(meetingType().value).toBe('one-on-one')
+  expect(api.liveSessionAction).not.toHaveBeenCalled()
+ })
  it('disables starting another live meeting for a busy team',async()=>{
-  state.current.liveMeetings=true;api.getLiveSessions.mockResolvedValue({serverNow:Date.now(),teamBusy:true,sessions:[]});render(<LiveMeetings companyId="source"/>);await screen.findByText(/already has a live meeting in progress/);expect((screen.getByRole('button',{name:'Start a meeting'}) as HTMLButtonElement).disabled).toBe(true);expect(api.liveSessionAction).not.toHaveBeenCalled()
+  state.current.liveMeetings=true;api.getLiveSessions.mockResolvedValue({serverNow:Date.now(),teamBusy:true,sessions:[]});render(<LiveMeetings companyId="source" onPrivateMeetingTypeSelected={()=>{}}/>);await screen.findByText(/already has a live meeting in progress/);expect((screen.getByRole('button',{name:'Start private meeting'}) as HTMLButtonElement).disabled).toBe(true);expect(api.liveSessionAction).not.toHaveBeenCalled()
  })
  it('loads the schedule only when opened and can retry a failed request',async()=>{
   state.current.liveMeetings=true
@@ -704,7 +738,7 @@ describe('meeting lobby and type settings',()=>{
   api.getMeetings.mockRejectedValueOnce(new Error('Schedule unavailable'))
   const user=userEvent.setup()
   render(<MemoryRouter><Meetings/></MemoryRouter>)
-  await screen.findByRole('button',{name:'Start a meeting'})
+  await screen.findByRole('button',{name:'Start private meeting'})
   expect(screen.queryByText('Scheduled private meetings')).toBeNull()
   expect(screen.queryByText('Team scorecard and review lists')).toBeNull()
   expect(api.getL10).not.toHaveBeenCalled()
@@ -939,7 +973,7 @@ describe('compact meeting review comments',()=>{
   expect(screen.queryByRole('heading',{name:'Meetings'})).toBeNull()
   await user.click(screen.getByRole('link',{name:'Meetings'}))
   await screen.findByRole('heading',{name:'Meetings'})
-  expect(screen.getByRole('button',{name:'Start a meeting'})).toBeTruthy()
+  expect(screen.getByRole('button',{name:'Start private meeting'})).toBeTruthy()
   expect(screen.queryByRole('heading',{name:'Conclusion',level:3})).toBeNull()
  })
 })
