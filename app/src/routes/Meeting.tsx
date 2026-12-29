@@ -493,10 +493,17 @@ function PeopleCard({occ,onError}:{occ:MeetingOccurrence;onError:(message:string
     finally{setBusy(false)}
   }
   return <section className="card permanent-headlines meeting-people" aria-label="People">
-    <div className="card__head headline-ribbon headline-new-ribbon"><h2>People</h2><button type="button" className="btn btn--sm" disabled={busy} onClick={()=>{setEditing(null);setFormOpen(true)}}>+ Person</button></div>
+    <div className="card__head headline-ribbon"><h2>People</h2><button type="button" className="btn btn--sm" disabled={busy} onClick={()=>{setEditing(null);setFormOpen(true)}}>+ Person</button></div>
     <p className="meeting-people__prompt muted">Enter your direct reports. Add a note about how each person is doing and mark the status red, yellow, or green.</p>
-    {rows.length?<div className="meeting-people__rows">{rows.map(row=><article className="meeting-people__row" key={row.id}>
-      <div className="meeting-people__main"><div className="meeting-people__title"><strong>{row.personName}</strong><span className={`meeting-people__status meeting-people__status--${row.status}`}>{row.status[0].toUpperCase()+row.status.slice(1)}</span></div>{row.note&&<p>{row.note}</p>}<div className="field__hint">Added by <PersonName name={row.ownerName} id={row.ownerId}/> · {fmtDate(row.occurrenceDate)}</div></div>
+    {rows.length?<div className="rows">{rows.map(row=><article className="rowitem meeting-people__row" key={row.id}>
+      <div className="rowitem__main">
+        <div className="rowitem__title meeting-people__title">
+          <strong>{row.personName}</strong>
+          <span className={`meeting-people__status meeting-people__status--${row.status}`}>{row.status[0].toUpperCase()+row.status.slice(1)}</span>
+          <span className="meeting-people__byline">Added by <PersonName name={row.ownerName} id={row.ownerId}/> · <time dateTime={row.occurrenceDate}>{fmtDate(row.occurrenceDate)}</time></span>
+          {row.note&&<span className="meeting-people__note">{row.note}</span>}
+        </div>
+      </div>
       {row.ownerId===me.id&&<div className="rowitem__end"><button type="button" className="btn btn--sm" disabled={busy} onClick={()=>edit(row)}>Edit</button><button type="button" className="btn btn--sm" disabled={busy} onClick={()=>void remove(row)}>Remove</button></div>}
     </article>)}</div>:<div className="card"><Empty title="No people added">Add a direct report, then record a note and status for this meeting date.</Empty></div>}
     {formOpen&&<Modal title={editing?'Edit person':'Add a direct report'} onClose={()=>{if(!busy){setFormOpen(false);setEditing(null)}}}><PeopleReviewForm initial={editing} busy={busy} onCancel={()=>{setFormOpen(false);setEditing(null)}} onSave={(personName,status,note)=>void save(personName,status,note)}/></Modal>}
