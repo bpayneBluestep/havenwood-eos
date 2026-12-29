@@ -14,13 +14,13 @@ import {getLiveSessions,liveSessionAction,getMeetingTypes,sendMeetingPresence} f
 import type {L10 as L10Data, PersonRef} from '../api'
 import {useApp} from '../state'
 import {clockText} from './model'
-import {isLiveIssuesSection,liveRatingsOpen,liveSectionMs,liveTotalMs,usesTacticalRating} from '../../../platform/liveSessionModel'
+import {isLiveIssuesSection,liveRatingsOpen,liveSectionMs,liveTotalMs,meetingRatingFormat} from '../../../platform/liveSessionModel'
 import type {LiveSessionView} from '../../../platform/liveSessionModel'
 import {defaultMeetingTypes} from '../../../platform/meetingTypes'
 import type {MeetingType} from '../../../platform/meetingTypes'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {reconcileSessions} from './sessionSnapshot'
-import TacticalMeetingRating, {TacticalTeamScore} from './TacticalMeetingRating'
+import MeetingRating, {CompositeMeetingScore} from './MeetingRating'
 import michaelWave from './michael-wave.jpg'
 import michaelWink from './michael-wink.jpg'
 import './live.css'
@@ -130,8 +130,10 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  const reviewIndex=session&&!session.canControl&&viewedIndex!==null?viewedIndex:session?.activeIndex||0
  const active=session?.sections[reviewIndex]
  const currentKind=session?.status==='ended'?'conclude':isLiveIssuesSection(active)?'ids':active?.kind || (legacyOrder.includes(active?.id || '')?active!.id:'segue')
- const tactical=session && usesTacticalRating(session)
- const ownRating=session?.participants.find(person=>person.userId===me.id)?.rating ?? null
+ const ratingFormat=session && meetingRatingFormat(session)
+ const ownParticipant=session?.participants.find(person=>person.userId===me.id)
+ const ownRating=ownParticipant?.rating ?? null
+ const ratingSummary=ratingFormat==='one-on-one'?session?.oneOnOneRatingSummary:session?.tacticalRatingSummary
  const currentLabel=session?.status==='ended'?'Conclusion':agenda.find(section=>section.index===reviewIndex)?.label || active?.label || 'Segue'
  const agendaIndex=agenda.findIndex(section=>section.index===session?.activeIndex)
  const previous=agenda[agendaIndex-1]
@@ -198,13 +200,15 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  {showPeopleReview && peopleReview}
  </Suspense>
  {meetingId && !session.teamContent && !renderPrivateSection && currentKind!=='rocks' && <p className="muted">Review this meeting's {currentLabel.toLowerCase()} using the private follow-ups below.</p>}
- {(currentKind==='conclude'||session.status==='ended')&&<section><h3>Participants</h3>{session.participants.map(person=><p key={person.userId}><PersonName name={person.name} id={person.userId}/> {person.rating===null?'· Not rated':`· ${person.rating}/10`}</p>)}</section>}
+ {(currentKind==='conclude'||session.status==='ended')&&<section><h3>Participants</h3>{session.participants.map(person=><p key={person.userId}><PersonName name={person.name} id={person.userId}/> {person.rating===null?'· Not rated':`· ${person.rating}/${person.ratingMax ?? 10}`}</p>)}</section>}
  </div></IssueTimerContext.Provider></LiveSectionContext.Provider>
- {currentKind==='conclude'&&session.joined&&(tactical
-  ? liveRatingsOpen(session)&&<TacticalMeetingRating key={session.id} savedChoices={session.yourTacticalRating} savedRating={ownRating} busy={busy}
-   onSave={tacticalRatingChoices=>act('rate',session,{tacticalRatingChoices})}/>
+ {currentKind==='conclude'&&session.joined&&(ratingFormat
+  ? liveRatingsOpen(session)&&<MeetingRating key={session.id} format={ratingFormat}
+   savedChoices={ratingFormat==='one-on-one'?session.yourOneOnOneRating:session.yourTacticalRating}
+   savedRating={ownRating} savedRatingMax={ownParticipant?.ratingMax ?? 10} busy={busy}
+   onSave={choices=>act('rate',session,ratingFormat==='tactical'?{tacticalRatingChoices:choices}:{ratingChoices:choices})}/>
   : <section className="live-meeting__ratings"><h3>Rate this meeting: 1–10</h3><p className="muted">Each joined participant submits their own rating. You can update yours here.</p><div className="seg" role="group" aria-label="Your meeting rating">{Array.from({length:10},(_,i)=>i+1).map(rating=><button key={rating} disabled={busy} aria-pressed={ownRating===rating} onClick={()=>void act('rate',session,{rating})}>{rating}</button>)}</div></section>)}
- {currentKind==='conclude'&&tactical&&session.tacticalRatingSummary&&<TacticalTeamScore summary={session.tacticalRatingSummary}/>}
+ {currentKind==='conclude'&&ratingFormat&&ratingSummary&&<CompositeMeetingScore format={ratingFormat} summary={ratingSummary}/>}
  </>}
  {endFor&&session?.id===endFor&&session.status!=='ended'&&<Modal title="End meeting?" onClose={()=>setEndFor(null)}><p>This will end the current meeting. All checked ordinary items visible in this meeting will be archived, including items checked earlier. Permanent and recurring items will stay active. Are you sure you want to continue?</p><div className="live-meeting__controls"><button autoFocus className="btn" onClick={()=>setEndFor(null)}>Cancel</button><button className="btn live-meeting__end" disabled={busy||!(session.canEnd||session.canControl)} onClick={()=>{setEndFor(null);void act('end',session)}}>End meeting</button></div></Modal>}
  </div>{session?.joined&&<MeetingNotes key={companyId+session.id} companyId={companyId} session={session}/>}</div></section>

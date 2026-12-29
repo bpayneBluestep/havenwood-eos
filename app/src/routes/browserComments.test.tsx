@@ -449,8 +449,44 @@ describe('live meetings and action items',()=>{
  it('starts a shared meeting and gives the facilitator timer controls',async()=>{
   state.current.liveMeetings=true;api.getLiveSessions.mockResolvedValue({sessions:[],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue({...live(),hostId:'a',hostName:'Owner A',joined:true,canControl:true});render(<LiveMeetings companyId="source"/>);const user=userEvent.setup();await user.click(screen.getByRole('button',{name:'Start a meeting'}));await screen.findByRole('button',{name:'Next'});expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'start',companyId:'source'}));await user.click(screen.getByRole('button',{name:'Pause'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'pause',sessionId:'live',rev:1})))
  })
- it('keeps the 1–10 rating for joined one-on-one participants',async()=>{
-  state.current.liveMeetings=true;const session={...live(),meetingId:'private',meetingTypeId:'one-on-one',status:'ended' as const,joined:true,participants:[...live().participants,{userId:'a',name:'Owner A',joinedAt:2,rating:null,updatedAt:2}]};api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue(session);render(<MemoryRouter><LiveMeetings companyId="source" meetingId="private"/></MemoryRouter>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Past meetings'}));await user.click(await screen.findByRole('button',{name:'View recap'}));const ratings=within(screen.getByRole('group',{name:'Your meeting rating'}));expect(ratings.getAllByRole('button')).toHaveLength(10);await user.click(ratings.getByRole('button',{name:'9'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'rate',rating:9})))
+ it('keeps the 1–10 rating for joined custom meeting participants',async()=>{
+  state.current.liveMeetings=true;const session={...live(),meetingId:'private',meetingTypeId:'custom-private',status:'ended' as const,joined:true,participants:[...live().participants,{userId:'a',name:'Owner A',joinedAt:2,rating:null,updatedAt:2}]};api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue(session);render(<MemoryRouter><LiveMeetings companyId="source" meetingId="private"/></MemoryRouter>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Past meetings'}));await user.click(await screen.findByRole('button',{name:'View recap'}));const ratings=within(screen.getByRole('group',{name:'Your meeting rating'}));expect(ratings.getAllByRole('button')).toHaveLength(10);await user.click(ratings.getByRole('button',{name:'9'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'rate',rating:9})))
+ })
+ it('requires four one-on-one answers and shows the composite out of eight', async () => {
+  state.current.liveMeetings = true
+  const host = {...live().participants[0],rating:9}
+  const attendee = {userId:'a',name:'Owner A',joinedAt:2,rating:6,updatedAt:2}
+  const session = {...live(),meetingId:'private',meetingTypeId:'one-on-one',status:'ended' as const,joined:true,participants:[host,attendee]}
+  const choices = {timeliness:2,personalFocus:1,teamHealth:2,feeling:2}
+  api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()})
+  api.liveSessionAction.mockResolvedValue({
+   ...session, yourOneOnOneRating:choices, oneOnOneRatingSummary:{count:1,categoryAverages:choices,composite:7},
+   participants:[host,{...attendee,rating:7,ratingMax:8}],
+  })
+  render(<MemoryRouter><LiveMeetings companyId="source" meetingId="private" requestedSessionId="live"/></MemoryRouter>)
+  const form = within(await screen.findByRole('region',{name:'Rate this one-on-one'}))
+  expect(form.getAllByRole('group')).toHaveLength(4)
+  expect(form.queryByRole('group',{name:'L10 format'})).toBeNull()
+  expect(form.queryByRole('link',{name:'Watch the L10 video'})).toBeNull()
+  expect(form.getByText('Saved rating 6/10')).toBeTruthy()
+
+  const user = userEvent.setup()
+  const answer = (category:string, percent:string) => user.click(within(form.getByRole('group',{name:category})).getByRole('radio',{name:percent}))
+  const save = form.getByRole<HTMLButtonElement>('button',{name:'Save rating'})
+  await answer('Timeliness','90%+')
+  await answer('Personal focus','50–90%')
+  await answer('Team health','90%+')
+  expect(save.disabled).toBe(true)
+  await answer('Feeling','90%+')
+  expect(form.getByText('Your score 7/8')).toBeTruthy()
+  await user.click(save)
+  await form.findByText('Saved rating 7/8')
+  expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'rate',meetingId:'private',ratingChoices:choices}))
+  expect(screen.getByText('· 9/10')).toBeTruthy()
+  expect(screen.getByText('· 7/8')).toBeTruthy()
+  const summary = within(screen.getByRole('region',{name:'Composite one-on-one score'}))
+  expect(summary.getByText('1 complete rating')).toBeTruthy()
+  expect(summary.getAllByRole('definition').map(value=>value.textContent)).toEqual(['7/8','2/2','1/2','2/2','2/2'])
  })
  it('requires all five Tactical answers and saves them without replacing existing participant ratings', async () => {
   state.current.liveMeetings = true

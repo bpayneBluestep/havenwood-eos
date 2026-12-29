@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {defaultLiveSections,changeLiveSection,liveSectionMs,validateLiveRating,uniqueLiveParticipants,liveTotalMs,validateLiveTangent,meetingArchiveSource,issueDiscussionMs,issueDiscussionColor,summarizeTacticalRatings} from './liveSessionModel'
+import {defaultLiveSections,changeLiveSection,liveSectionMs,validateLiveRating,uniqueLiveParticipants,liveTotalMs,validateLiveTangent,meetingArchiveSource,issueDiscussionMs,issueDiscussionColor,summarizeMeetingRatings,meetingRatingMax} from './liveSessionModel'
 import type {LiveSession} from './liveSessionModel'
 const session=():LiveSession=>({id:'s',title:'Example meeting',companyId:'team',meetingId:'',date:'2026-11-12',hostId:'host',hostName:'Host',status:'running',activeIndex:0,activeStartedAt:1000,startedAt:1000,endedAt:null,sections:defaultLiveSections(),rev:1})
 describe('live meeting timer',()=>{
@@ -62,9 +62,9 @@ describe('issue discussion timer', () => {
 describe('joined participants and ratings',()=>{
  it('records the host and independent joins without duplicate people',()=>{const rows=[{userId:'second',name:'Second',joinedAt:2000,rating:null,updatedAt:2000},{userId:'third',name:'Third',joinedAt:3000,rating:null,updatedAt:3000}];expect(uniqueLiveParticipants(session(),rows).map(person=>person.userId)).toEqual(['host','second','third'])})
  it('keeps the latest personal rating and other participants',()=>{const rows=[{userId:'second',name:'Second',joinedAt:2000,rating:7,updatedAt:5000},{userId:'third',name:'Third',joinedAt:3000,rating:9,updatedAt:6000},{userId:'second',name:'Second',joinedAt:2000,rating:8,updatedAt:7000}];const people=uniqueLiveParticipants(session(),rows);expect(people).toHaveLength(3);expect(people.find(person=>person.userId==='second')?.rating).toBe(8);expect(people.find(person=>person.userId==='third')?.rating).toBe(9)})
- it('keeps single-number ratings for one-on-ones at Conclusion and after End',()=>{const ready={...session(),meetingId:'private',meetingTypeId:'one-on-one',activeIndex:5};const people=uniqueLiveParticipants(ready,[]);expect(validateLiveRating(ready,'host',people,10)).toEqual({rating:10});expect(validateLiveRating({...ready,status:'ended'},'host',people,1)).toEqual({rating:1})})
+ it('keeps single-number ratings for custom meetings at Conclusion and after End',()=>{const ready={...session(),meetingId:'private',meetingTypeId:'custom-private',activeIndex:5};const people=uniqueLiveParticipants(ready,[]);expect(validateLiveRating(ready,'host',people,10)).toEqual({rating:10});expect(validateLiveRating({...ready,status:'ended'},'host',people,1)).toEqual({rating:1})})
  it('rejects nonparticipants and early ratings',()=>{const current=session(),people=uniqueLiveParticipants(current,[]);expect(()=>validateLiveRating({...current,status:'ended'},'outsider',people,8)).toThrow('Join');expect(()=>validateLiveRating(current,'host',people,8)).toThrow('Conclude')})
- it.each([0,11,1.5,'8',null])('rejects invalid one-on-one rating %s',rating=>{const ended={...session(),meetingId:'private',meetingTypeId:'one-on-one',status:'ended' as const};expect(()=>validateLiveRating(ended,'host',uniqueLiveParticipants(ended,[]),rating)).toThrow('1 to 10')})
+ it.each([0,11,1.5,'8',null])('rejects invalid single-number rating %s',rating=>{const ended={...session(),meetingId:'private',meetingTypeId:'custom-private',status:'ended' as const};expect(()=>validateLiveRating(ended,'host',uniqueLiveParticipants(ended,[]),rating)).toThrow('1 to 10')})
 })
 
 describe('Tactical meeting ratings', () => {
@@ -108,12 +108,12 @@ describe('Tactical meeting ratings', () => {
    {userId:'legacy',name:'Legacy',joinedAt:2100,updatedAt:8100,rating:10},
    {userId:'unrated',name:'Unrated',joinedAt:2200,updatedAt:2200,rating:null},
   ]
-  expect(summarizeTacticalRatings(rated)).toEqual({
+  expect(summarizeMeetingRatings('tactical',rated)).toEqual({
    count:2,
    categoryAverages:{timeliness:1,personalFocus:1.5,l10Format:1,teamHealth:1.5,feeling:1.5},
    composite:6.5,
   })
-  expect(summarizeTacticalRatings(rated.slice(2))).toBeUndefined()
+  expect(summarizeMeetingRatings('tactical',rated.slice(2))).toBeUndefined()
  })
 
  it('counts a revised rating once and includes zeroes', () => {
@@ -122,9 +122,41 @@ describe('Tactical meeting ratings', () => {
    ...first, rating:0, updatedAt:first.updatedAt+1000,
    tacticalRatingChoices:{timeliness:0,personalFocus:0,l10Format:0,teamHealth:0,feeling:0} as const,
   }
-  expect(summarizeTacticalRatings(uniqueLiveParticipants(ready,[first,revised]))).toEqual({
+  expect(summarizeMeetingRatings('tactical',uniqueLiveParticipants(ready,[first,revised]))).toEqual({
    count:1, categoryAverages:revised.tacticalRatingChoices, composite:0,
   })
+ })
+})
+
+describe('one-on-one meeting ratings', () => {
+ const ready = {...session(),meetingId:'private',meetingTypeId:'one-on-one',activeIndex:5}
+ const host = uniqueLiveParticipants(ready, [])
+ const answers = {timeliness:2,personalFocus:1,teamHealth:2,feeling:2} as const
+
+ it('scores four categories out of eight in current and older one-on-ones', () => {
+  expect(meetingRatingMax('one-on-one')).toBe(8)
+  expect(validateLiveRating(ready,'host',host,10,answers)).toEqual({rating:7,oneOnOneRatingChoices:answers})
+  expect(validateLiveRating({...ready,meetingTypeId:undefined,status:'ended'},'host',host,undefined,answers).rating).toBe(7)
+ })
+
+ it.each([undefined,{...answers,l10Format:2},{timeliness:1,personalFocus:2,feeling:1}])(
+  'rejects a numeric-only rating, a Tactical rating, and missing answers', choices => {
+   expect(()=>validateLiveRating(ready,'host',host,8,choices)).toThrow('four one-on-one rating categories')
+  },
+ )
+
+ it('averages only complete four-category ratings', () => {
+  const people = [
+   {...host[0], ...validateLiveRating(ready,'host',host,undefined,answers)},
+   {userId:'member',name:'Member',joinedAt:2000,updatedAt:8000,rating:4,oneOnOneRatingChoices:{timeliness:1,personalFocus:2,teamHealth:0,feeling:1} as const},
+   {userId:'legacy',name:'Legacy',joinedAt:2100,updatedAt:8100,rating:9},
+  ]
+  expect(summarizeMeetingRatings('one-on-one',people)).toEqual({
+   count:2,
+   categoryAverages:{timeliness:1.5,personalFocus:1.5,teamHealth:1,feeling:1.5},
+   composite:5.5,
+  })
+  expect(summarizeMeetingRatings('tactical',people)).toBeUndefined()
  })
 })
 

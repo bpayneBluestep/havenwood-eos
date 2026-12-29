@@ -2,32 +2,46 @@ export interface LiveSection {id:string;label:string;minutes:number;spentMs:numb
 export interface MeetingArchiveSource {kind:'meeting-end';sessionId:string;teamId:string;actorId:string;archivedAt:string;endedAt:number;policy:'checked-visible-v2'}
 export interface LiveCompletionArchive {items?:{kind:string;id:string;title:string;ownerName:string;dueDate:string;archivedAt:string}[];archiveSource?:MeetingArchiveSource;policy?:string;headline:number;todo:number;issue:number;skipped:number;reasons?:Record<string,number>}
 export interface LiveSession {completionArchive?:LiveCompletionArchive;teamContent?:boolean;previousSessionId?:string;supersededBy?:string;meetingTypeId?:string;meetingTypeName?:string;id:string;title:string;companyId:string;meetingId:string;date:string;hostId:string;hostName:string;status:'running'|'paused'|'ended';activeIndex:number;activeStartedAt:number|null;startedAt:number;endedAt:number|null;sections:LiveSection[];rev:number}
-export interface LiveParticipant {lastSeenAt?:number;userId:string;name:string;joinedAt:number;rating:number|null;updatedAt:number}
+export interface LiveParticipant {lastSeenAt?:number;userId:string;name:string;joinedAt:number;rating:number|null;ratingMax?:number;updatedAt:number}
 export interface LiveTangent {id:string;userId:string;name:string;calledAt:number}
-export interface LiveSessionView extends LiveSession {tangents?:LiveTangent[];participants:LiveParticipant[];yourTacticalRating?:TacticalRatingChoices;tacticalRatingSummary?:TacticalRatingSummary;joined:boolean;canControl:boolean;canEnd?:boolean;issueTimerEnabled?:boolean;serverNow:number}
+export interface LiveSessionView extends LiveSession {tangents?:LiveTangent[];participants:LiveParticipant[];yourTacticalRating?:MeetingRatingChoices;tacticalRatingSummary?:MeetingRatingSummary;yourOneOnOneRating?:MeetingRatingChoices;oneOnOneRatingSummary?:MeetingRatingSummary;joined:boolean;canControl:boolean;canEnd?:boolean;issueTimerEnabled?:boolean;serverNow:number}
 
-export const TACTICAL_RATING_CATEGORIES = ['timeliness', 'personalFocus', 'l10Format', 'teamHealth', 'feeling'] as const
-export type TacticalRatingCategory = typeof TACTICAL_RATING_CATEGORIES[number]
-export type TacticalRatingPoints = 0 | 1 | 2
-export type TacticalRatingChoices = Record<TacticalRatingCategory, TacticalRatingPoints>
+const tacticalRatingCategories = ['timeliness', 'personalFocus', 'l10Format', 'teamHealth', 'feeling'] as const
+const oneOnOneRatingCategories = tacticalRatingCategories.filter(category => category !== 'l10Format')
+export type MeetingRatingCategory = typeof tacticalRatingCategories[number]
+type RatingValues<T> = Record<typeof oneOnOneRatingCategories[number], T> & {l10Format?: T}
+export type MeetingRatingPoints = 0 | 1 | 2
+export type MeetingRatingChoices = RatingValues<MeetingRatingPoints>
+export type MeetingRatingFormat = 'tactical' | 'one-on-one'
 
-export interface TacticalRatingSummary {
+export interface MeetingRatingSummary {
  count: number
- categoryAverages: Record<TacticalRatingCategory, number>
+ categoryAverages: RatingValues<number>
  composite: number
 }
 
 export interface LiveRating {
  rating: number
- tacticalRatingChoices?: TacticalRatingChoices
+ tacticalRatingChoices?: MeetingRatingChoices
+ oneOnOneRatingChoices?: MeetingRatingChoices
 }
 
 export interface StoredLiveParticipant extends LiveParticipant {
- tacticalRatingChoices?: TacticalRatingChoices
+ tacticalRatingChoices?: MeetingRatingChoices
+ oneOnOneRatingChoices?: MeetingRatingChoices
 }
 
-export function usesTacticalRating(session: LiveSession): boolean {
- return session.meetingTypeId === 'l10' || (!session.meetingTypeId && !session.meetingId)
+export function meetingRatingFormat(session: LiveSession): MeetingRatingFormat | undefined {
+ if (session.meetingTypeId === 'l10' || (!session.meetingTypeId && (!session.meetingId || session.teamContent))) return 'tactical'
+ if (session.meetingId && (!session.meetingTypeId || session.meetingTypeId === 'one-on-one')) return 'one-on-one'
+}
+
+export function meetingRatingCategories(format: MeetingRatingFormat): readonly MeetingRatingCategory[] {
+ return format === 'tactical' ? tacticalRatingCategories : oneOnOneRatingCategories
+}
+
+export function meetingRatingMax(format: MeetingRatingFormat): number {
+ return meetingRatingCategories(format).length * 2
 }
 
 export function liveRatingsOpen(session: LiveSession): boolean {
@@ -35,31 +49,36 @@ export function liveRatingsOpen(session: LiveSession): boolean {
  return session.status === 'ended' || (active?.kind || active?.id) === 'conclude'
 }
 
-export function readTacticalRatingChoices(input: unknown): TacticalRatingChoices | undefined {
+export function readMeetingRatingChoices(format: MeetingRatingFormat, input: unknown): MeetingRatingChoices | undefined {
  if (!input || typeof input !== 'object' || Array.isArray(input)) return
  const entries = Object.entries(input)
- if (entries.length !== TACTICAL_RATING_CATEGORIES.length) return
- if (!entries.every(([category, value]) => TACTICAL_RATING_CATEGORIES.some(key => key === category) && (value === 0 || value === 1 || value === 2))) return
- return Object.fromEntries(entries) as TacticalRatingChoices
+ const categories = meetingRatingCategories(format)
+ if (entries.length !== categories.length) return
+ if (!entries.every(([category, value]) => categories.some(key => key === category) && (value === 0 || value === 1 || value === 2))) return
+ return Object.fromEntries(entries) as MeetingRatingChoices
 }
 
-export function tacticalRatingTotal(choices: TacticalRatingChoices): number {
- return TACTICAL_RATING_CATEGORIES.reduce((total, category) => total + choices[category], 0)
+export function participantRatingChoices(format: MeetingRatingFormat, participant?: StoredLiveParticipant): MeetingRatingChoices | undefined {
+ return readMeetingRatingChoices(format, format === 'tactical' ? participant?.tacticalRatingChoices : participant?.oneOnOneRatingChoices)
 }
 
-export function summarizeTacticalRatings(participants: StoredLiveParticipant[]): TacticalRatingSummary | undefined {
+export function meetingRatingTotal(choices: MeetingRatingChoices): number {
+ return Object.values(choices).reduce<number>((total, points) => total + points, 0)
+}
+
+export function summarizeMeetingRatings(format: MeetingRatingFormat, participants: StoredLiveParticipant[]): MeetingRatingSummary | undefined {
  const ratings = participants.flatMap(participant => {
-  const choices = readTacticalRatingChoices(participant.tacticalRatingChoices)
+  const choices = participantRatingChoices(format, participant)
   return choices ? [choices] : []
  })
  const count = ratings.length
  if (!count) return
 
- const categoryAverages = Object.fromEntries(TACTICAL_RATING_CATEGORIES.map(category => {
-  const points = ratings.reduce((sum, choices) => sum + choices[category], 0)
+ const categoryAverages = Object.fromEntries(meetingRatingCategories(format).map(category => {
+  const points = ratings.reduce((sum, choices) => sum + (choices[category] ?? 0), 0)
   return [category, points / count]
- })) as TacticalRatingSummary['categoryAverages']
- const composite = ratings.reduce((sum, choices) => sum + tacticalRatingTotal(choices), 0) / count
+ })) as MeetingRatingSummary['categoryAverages']
+ const composite = ratings.reduce((sum, choices) => sum + meetingRatingTotal(choices), 0) / count
  return {count, categoryAverages, composite}
 }
 export const defaultLiveSections=():LiveSection[]=>[
@@ -130,10 +149,14 @@ export function changeLiveSection(session:LiveSession,actorId:string,command:str
 export function validateLiveRating(session:LiveSession,actorId:string,participants:LiveParticipant[],rating:unknown,choices?:unknown):LiveRating {
  if(!participants.some(person=>person.userId===actorId))throw new Error('Join this meeting before submitting a rating.')
  if(!liveRatingsOpen(session))throw new Error('Ratings open when the meeting reaches Conclude.')
- if(usesTacticalRating(session)){
-  const tacticalRatingChoices = readTacticalRatingChoices(choices)
-  if(!tacticalRatingChoices)throw new Error('Select one answer in each of the five Tactical rating categories.')
-  return {rating:tacticalRatingTotal(tacticalRatingChoices), tacticalRatingChoices}
+ const format = meetingRatingFormat(session)
+ if(format){
+  const answers = readMeetingRatingChoices(format, choices)
+  if(!answers)throw new Error(format === 'tactical'
+   ? 'Select one answer in each of the five Tactical rating categories.'
+   : 'Select one answer in each of the four one-on-one rating categories.')
+  const rating = meetingRatingTotal(answers)
+  return format === 'tactical' ? {rating, tacticalRatingChoices:answers} : {rating, oneOnOneRatingChoices:answers}
  }
  if(typeof rating!=='number'||!Number.isInteger(rating)||rating<1||rating>10)throw new Error('Choose a rating from 1 to 10.')
  return {rating}
