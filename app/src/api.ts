@@ -861,6 +861,14 @@ export const getMeetingCheckIns = (id: string, date: string): Promise<MeetingChe
 export const getMeetingPeopleReviews = (id: string, date: string): Promise<MeetingPersonReview[]> =>
   get('meetingPeopleReviews', { id, date }).then(result => result.peopleReviews)
 
+export async function getMeetingPeopleReviewHistory(id: string, date: string, earlierDates: string[]): Promise<MeetingPersonReview[]> {
+  const requests: Promise<{peopleReviews: MeetingPersonReview[]}>[] = []
+  for (let i = 0; i < earlierDates.length; i += 16) {
+    requests.push(get('meetingPeopleReviewHistory', {id, date, dates: earlierDates.slice(i, i + 16).join(',')}))
+  }
+  return (await Promise.all(requests)).flatMap(result => result.peopleReviews)
+}
+
 export const saveMeetingCheckIn = (fields: {
   companyId: string; meetingId: string; occurrenceDate: string; meetingDate?: string
   head: number | null; heart: number | null; hands: number | null; note: string; rev?: number

@@ -1,4 +1,4 @@
-import {weekSundayLabel} from '../lib/periodLabels'
+import {weekEndingLabel} from '../lib/periodLabels'
 import {MEASURABLE_TAGS, type MeasurableTag, validateSourceUrl, assignedTeams, orderMeasurables, redPeriodLabel, greenPeriodLabel} from '../../../platform/scorecardModel'
 import {newestPeriods} from '../lib/listModel'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -129,12 +129,13 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
               <thead>
                 <tr>
                   <th className="c-meas">Measurable</th>
-                  {periods.map(p => (
-                    <th key={p} scope="col" title={p}>
-                      {shortPeriod(p)}{weekSundayLabel(p)&&<div className="week-date">{weekSundayLabel(p)}</div>}
+                  {periods.map(p => {
+                    const endDate = weekEndingLabel(p, company.settings.weekEndsOn)
+                    return <th key={p} scope="col" title={p}>
+                      {shortPeriod(p)}{endDate&&<div className="week-date">{endDate}</div>}
                       {p === sc.currentPeriod && <div className="faint" style={{ fontSize: 9, fontWeight: 700 }}>NOW</div>}
                     </th>
-                  ))}
+                  })}
                   <th className="c-fill" aria-hidden="true" />
                 </tr>
               </thead>

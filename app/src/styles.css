@@ -808,7 +808,7 @@ input, select, textarea { font: inherit; color: inherit; }
 
 .permanent-headlines>.card__head { flex-wrap:wrap; gap:10px; }
 .permanent-headlines>.card__head .sort-control { margin-left:auto; }
-.headline-row,.meeting-people__row { padding-block:8px; }
+.headline-row { padding-block:8px; }
 .headline-date { flex:0 0 66px; font-size:12px; white-space:nowrap; }
 .headline-row .rowitem__title { flex-wrap:nowrap; min-width:0; }
 .headline-row .headline-preview { flex:1; min-width:0; white-space:nowrap; text-align:left; }
@@ -885,16 +885,27 @@ input, select, textarea { font: inherit; color: inherit; }
 .meeting-checkin__person p { margin:6px 0 0; white-space:pre-wrap; }
 .meeting-people { margin-top:16px; overflow:hidden; }
 .meeting-people > .meeting-people__prompt { margin:0; padding:6px 13px; border-bottom:1px solid var(--border); }
-.meeting-people__title { gap:2px 7px; font-size:13px; overflow-wrap:anywhere; }
+.meeting-people__earlier { margin-inline-start:auto; }
+.meeting-people__grid .c-meas { width:175px; min-width:120px; max-width:190px; font-size:13px; overflow-wrap:anywhere; }
+.meeting-people__grid td { min-width:96px; border-inline-end:1px solid var(--border); }
+.meeting-people__grid tbody tr:last-child > * { border-bottom:0; }
+.meeting-people__grid thead .meeting-people__selected-date { color:var(--accent); background:var(--accent-weak); }
+.meeting-people__grid td.meeting-people__selected-date { box-shadow:inset 1px 0 0 var(--accent); }
 .meeting-people__byline { color:var(--muted); font-size:11.5px; font-weight:400; }
-.meeting-people__note { white-space:pre-wrap; font-weight:400; }
-.meeting-people__status { flex-shrink:0; border:1px solid transparent; border-radius:999px; padding:1px 8px; font-size:11px; font-weight:700; }
-.meeting-people__status--red,.meeting-people__select--red { background:var(--red-bg); color:var(--red); border-color:color-mix(in srgb,var(--red) 28%,transparent); }
-.meeting-people__status--yellow,.meeting-people__select--yellow { background:var(--amber-bg); color:var(--amber); border-color:color-mix(in srgb,var(--amber) 28%,transparent); }
-.meeting-people__status--green,.meeting-people__select--green { background:var(--green-bg); color:var(--green); border-color:color-mix(in srgb,var(--green) 28%,transparent); }
+.meeting-people__value { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:2px 5px; width:100%; min-height:32px; padding:4px 6px; border:0; background:transparent; font-size:12px; font-weight:650; }
+.meeting-people__value small { font-size:10px; font-weight:500; }
+button.meeting-people__value:hover { text-decoration:underline; }
+button.meeting-people__value:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.meeting-people__empty-cell { color:var(--accent); }
+.meeting-people__note { white-space:pre-wrap; overflow-wrap:anywhere; }
+.meeting-people__value--red,.meeting-people__select--red { background:var(--red-bg); color:var(--red); border-color:color-mix(in srgb,var(--red) 28%,transparent); }
+.meeting-people__value--yellow,.meeting-people__select--yellow { background:var(--amber-bg); color:var(--amber); border-color:color-mix(in srgb,var(--amber) 28%,transparent); }
+.meeting-people__value--green,.meeting-people__select--green { background:var(--green-bg); color:var(--green); border-color:color-mix(in srgb,var(--green) 28%,transparent); }
+.meeting-people__history-error { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:6px 13px; color:var(--red); }
 .meeting-people__form { display:grid; gap:12px; min-width:min(100%,520px); }
 .meeting-people__form .field { margin:0; }
-.meeting-people__form-actions { display:flex; justify-content:flex-end; gap:8px; }
+.meeting-people__form-actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+.meeting-people__remove { margin-inline-end:auto; }
 .issue-form-options > .field > label { display:flex; align-items:flex-end; min-height:34px; }
 .issue-form-options > .field { margin-top:0; }
 

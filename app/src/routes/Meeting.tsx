@@ -6,22 +6,22 @@ import {DropToIssueModal} from '../components/DropToIssue'
 import Scorecard from './Scorecard'
 import type {Todo,Headline} from '../api'
 import LiveMeetings from '../meetings/LiveMeetings'
+import MeetingPeople from '../meetings/MeetingPeople'
 import {isHeadlinesSection} from '../meetings/LiveSectionContext'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useLocation } from 'react-router-dom'
 import {
   archiveMeeting, getMeeting, getMeetingOccurrence, markHeadlineRead,
-  archiveMeetingPersonReview, getMeetingCheckIns, getMeetingPeopleReviews,
-  saveMeetingCheckIn, saveMeetingPersonReview, setOccurrenceAttendees, toggleTodoCompletion,
+  getMeetingCheckIns, saveMeetingCheckIn, setOccurrenceAttendees, toggleTodoCompletion,
 } from '../api'
-import type { Meeting as MeetingT, MeetingCheckIn, MeetingOccurrence, MeetingPersonReview, MeetingPersonStatus, Occurrence, Person } from '../api'
+import type { Meeting as MeetingT, MeetingCheckIn, MeetingOccurrence, Occurrence, Person } from '../api'
 import { Avatar, PersonName, Empty, ErrorBanner, Loading, Modal, fmtDate, firstLast, todayIso } from '../lib/ui'
 import { MeetingForm, freqLabel } from './Meetings'
 import {useApp} from '../state'
 import {compareDates,compareNames,isOverdue} from '../lib/listModel'
 import {todoAssignedTo,todoAssigneeLabel} from '../../../platform/todoAssignees'
 import {useToday} from '../lib/useToday'
-import {VoiceDictationInput,VoiceDictationTextarea} from '../components/VoiceDictation'
+import {VoiceDictationTextarea} from '../components/VoiceDictation'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {reconcileRows} from '../lib/reconcileRows'
 import {getEarlierOneOnOneCheckIns, oneOnOneAttendeeIds} from '../meetings/checkInHistory'
@@ -50,12 +50,13 @@ export default function Meeting() {
   const [editing, setEditing] = useState(false)
   const [thisDate, setThisDate] = useState(false)
   const [loadingEarlier,setLoadingEarlier]=useState(false)
+  const [earlierDateCursor,setEarlierDateCursor]=useState('')
 
   const loadSeries = useCallback(() => {
     setErr(null)
     getMeeting(id)
       .then(r => {
-        setMeeting(r.meeting); setOccs(r.occurrences); setRoster(r.roster)
+        setMeeting(r.meeting); setOccs(r.occurrences); setRoster(r.roster); setEarlierDateCursor('')
         setDate(cur => {
           if (cur && r.occurrences.some(o => o.date === cur)) return cur
           const t = todayIso()
@@ -75,7 +76,7 @@ export default function Meeting() {
   useEffect(() => { setOcc(null); loadOcc() }, [loadOcc])
 
   const reloadAll = () => { loadSeries(); loadOcc() }
-  const earliestDate=occs[0]?.date||''
+  const earliestDate=earlierDateCursor||occs[0]?.date||''
   const hasEarlierDates=!!meeting?.recurrence.start&&!!earliestDate&&earliestDate>meeting.recurrence.start
   const loadEarlierDates=async()=>{
     if(!meeting||!hasEarlierDates)return
@@ -85,6 +86,7 @@ export default function Meeting() {
     setLoadingEarlier(true)
     try{
       const result=await getMeeting(id,from,to)
+      setEarlierDateCursor(from)
       setOccs(current=>{const byDate=new Map(current.map(item=>[item.date,item]));for(const item of result.occurrences)byDate.set(item.date,item);return [...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date))})
     }catch(error:any){setErr(error.message||'Could not load earlier dates.')}
     finally{setLoadingEarlier(false)}
@@ -164,7 +166,8 @@ export default function Meeting() {
           </div>
           <LiveMeetings key={id+date} companyId={meeting.companyId} fixedMeetingTypeId={meeting.meetingTypeId} meetingId={id} date={date} requestedSessionId={requestedSessionId} renderPrivateSection={renderPrivateSection} privateItemContext={{attendees:occ.attendees,onSaved:loadOcc}}
             peopleReview={occ.meeting.id === id && occ.date === date && !occ.cancelled && occ.attendees.some(person => person.id === me.id)
-              ? <PeopleCard key={`${id}:${date}`} occ={occ} onError={setErr}/>
+              ? <MeetingPeople key={`${id}:${date}`} occurrence={occ} occurrences={occs}
+                  loadEarlierDates={hasEarlierDates?loadEarlierDates:undefined} loadingEarlierDates={loadingEarlier}/>
               : null}/>
         </>
       )}
@@ -449,82 +452,4 @@ function HeadlinesCard({ occ, onChange, onError }: CardProps) {
       {detail&&<Modal title="Headline details" onClose={()=>setDetail(null)}><p className="muted"><PersonName name={detail.createdByName}/>{detail.createdAt?` · ${fmtDate(detail.createdAt.slice(0,10))}`:''}</p><div className="detail-body">{detail.body}</div>{detail.details&&<section aria-label="Headline detail body"><h3>Details</h3><div className="detail-body" style={{whiteSpace:'pre-wrap'}}>{detail.details}</div></section>}{detail.sourceUrl&&/^https?:\/\//i.test(detail.sourceUrl)&&<a className="btn" href={detail.sourceUrl} target="_blank" rel="noopener noreferrer">{linkLabel(detail)}</a>}{!detail.readOnly&&<button className="btn" onClick={()=>{setEditingItem(detail);setDetail(null)}}>Edit headline</button>}</Modal>}
     </div>
   )
-}
-
-function orderPeopleReviews(rows:MeetingPersonReview[]):MeetingPersonReview[]{
-  return [...rows].sort((a,b)=>a.personName.localeCompare(b.personName)||a.ownerName.localeCompare(b.ownerName))
-}
-
-function PeopleCard({occ,onError}:{occ:MeetingOccurrence;onError:(message:string)=>void}){
-  const {me}=useApp()
-  const [rows,setRows]=useState(orderPeopleReviews(occ.peopleReviews||[]))
-  const [formOpen,setFormOpen]=useState(false)
-  const [editing,setEditing]=useState<MeetingPersonReview|null>(null)
-  const [busy,setBusy]=useState(false)
-  const readVersion=useRef(0)
-  const writeVersion=useRef(0)
-  const readReviews=useCallback(async()=>{
-    const mutation=writeVersion.current
-    const request=++readVersion.current
-    const incoming=await getMeetingPeopleReviews(occ.meeting.id,occ.date)
-    if(request===readVersion.current&&mutation===writeVersion.current)setRows(previous=>reconcileRows(previous,orderPeopleReviews(incoming)))
-  },[occ.meeting.id,occ.date])
-  useVisiblePolling(readReviews,3000)
-  const edit=(row:MeetingPersonReview)=>{setEditing(row);setFormOpen(true)}
-  const save=async(personName:string,status:MeetingPersonStatus,note:string)=>{
-    const duplicate=rows.some(row=>row.ownerId===me.id&&row.id!==editing?.id&&row.personName.trim().toLowerCase()===personName.trim().toLowerCase())
-    if(duplicate){onError('You already added this person for this meeting date. Edit that entry instead.');return}
-    setBusy(true);writeVersion.current++
-    try{
-      const result=await saveMeetingPersonReview({...where(occ),id:editing?.id,personName:personName.trim(),status,note,rev:editing?.rev})
-      setRows(previous=>reconcileRows(previous,orderPeopleReviews([...previous.filter(row=>row.id!==result.id),result])))
-      setFormOpen(false);setEditing(null)
-    }catch(error:any){
-      if(error.current?.id){const current=error.current as MeetingPersonReview;setRows(previous=>reconcileRows(previous,orderPeopleReviews([...previous.filter(row=>row.id!==current.id),current])));setEditing(current)}
-      onError(error.message||'Could not save this People entry.')
-    }finally{setBusy(false)}
-  }
-  const remove=async(row:MeetingPersonReview)=>{
-    setBusy(true);writeVersion.current++
-    try{
-      await archiveMeetingPersonReview({...where(occ),id:row.id,rev:row.rev})
-      setRows(previous=>previous.filter(item=>item.id!==row.id))
-    }catch(error:any){onError(error.message||'Could not remove this People entry.')}
-    finally{setBusy(false)}
-  }
-  return <section className="card permanent-headlines meeting-people" aria-label="People">
-    <div className="card__head headline-ribbon"><h2>People</h2><button type="button" className="btn btn--sm" disabled={busy} onClick={()=>{setEditing(null);setFormOpen(true)}}>+ Person</button></div>
-    <p className="meeting-people__prompt muted">Enter your direct reports. Add a note about how each person is doing and mark the status red, yellow, or green.</p>
-    {rows.length?<div className="rows">{rows.map(row=><article className="rowitem meeting-people__row" key={row.id}>
-      <div className="rowitem__main">
-        <div className="rowitem__title meeting-people__title">
-          <strong>{row.personName}</strong>
-          <span className={`meeting-people__status meeting-people__status--${row.status}`}>{row.status[0].toUpperCase()+row.status.slice(1)}</span>
-          <span className="meeting-people__byline">Added by <PersonName name={row.ownerName} id={row.ownerId}/> · <time dateTime={row.occurrenceDate}>{fmtDate(row.occurrenceDate)}</time></span>
-          {row.note&&<span className="meeting-people__note">{row.note}</span>}
-        </div>
-      </div>
-      {row.ownerId===me.id&&<div className="rowitem__end"><button type="button" className="btn btn--sm" disabled={busy} onClick={()=>edit(row)}>Edit</button><button type="button" className="btn btn--sm" disabled={busy} onClick={()=>void remove(row)}>Remove</button></div>}
-    </article>)}</div>:<div className="card"><Empty title="No people added">Add a direct report, then record a note and status for this meeting date.</Empty></div>}
-    {formOpen&&<Modal title={editing?'Edit person':'Add a direct report'} onClose={()=>{if(!busy){setFormOpen(false);setEditing(null)}}}><PeopleReviewForm initial={editing} busy={busy} onCancel={()=>{setFormOpen(false);setEditing(null)}} onSave={(personName,status,note)=>void save(personName,status,note)}/></Modal>}
-  </section>
-}
-
-function PeopleReviewForm({initial,busy,onCancel,onSave}:{initial:MeetingPersonReview|null;busy:boolean;onCancel:()=>void;onSave:(personName:string,status:MeetingPersonStatus,note:string)=>void}){
-  const [personName,setPersonName]=useState(initial?.personName||'')
-  const [status,setStatus]=useState<MeetingPersonStatus|''>(initial?.status||'')
-  const [note,setNote]=useState(initial?.note||'')
-  const [error,setError]=useState('')
-  const submit=()=>{
-    if(!personName.trim()){setError('Enter a direct report name.');return}
-    if(!status){setError('Choose red, yellow, or green.');return}
-    setError('');onSave(personName,status,note)
-  }
-  return <div className="meeting-people__form">
-    <div className="field"><label htmlFor="meeting-person-name">Direct report</label><VoiceDictationInput id="meeting-person-name" className="input" maxLength={120} autoFocus value={personName} disabled={busy} placeholder="Enter a name" onChange={event=>setPersonName(event.target.value)}/></div>
-    <div className="field"><label htmlFor="meeting-person-status">Status</label><select id="meeting-person-status" className={`select meeting-people__select${status?` meeting-people__select--${status}`:''}`} value={status} disabled={busy} onChange={event=>setStatus(event.target.value as MeetingPersonStatus|'')}><option value="">Choose a status</option><option value="red">Red</option><option value="yellow">Yellow</option><option value="green">Green</option></select></div>
-    <div className="field"><label htmlFor="meeting-person-note">Performance note</label><VoiceDictationTextarea id="meeting-person-note" className="textarea" rows={4} maxLength={1000} value={note} disabled={busy} placeholder="How is this person performing?" onChange={event=>setNote(event.target.value)}/><div className="field__hint">{note.length}/1,000</div></div>
-    {error&&<p className="overdue" role="alert">{error}</p>}
-    <div className="meeting-people__form-actions"><button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="btn btn--primary" disabled={busy} onClick={submit}>{busy?'Saving…':initial?'Save changes':'Add person'}</button></div>
-  </div>
 }
