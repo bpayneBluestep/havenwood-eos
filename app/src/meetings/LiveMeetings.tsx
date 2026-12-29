@@ -14,12 +14,13 @@ import {getLiveSessions,liveSessionAction,getMeetingTypes,sendMeetingPresence} f
 import type {L10 as L10Data, PersonRef} from '../api'
 import {useApp} from '../state'
 import {clockText} from './model'
-import {isLiveIssuesSection,liveSectionMs,liveTotalMs} from '../../../platform/liveSessionModel'
+import {isLiveIssuesSection,liveRatingsOpen,liveSectionMs,liveTotalMs,usesTacticalRating} from '../../../platform/liveSessionModel'
 import type {LiveSessionView} from '../../../platform/liveSessionModel'
 import {defaultMeetingTypes} from '../../../platform/meetingTypes'
 import type {MeetingType} from '../../../platform/meetingTypes'
 import {useVisiblePolling} from '../lib/useVisiblePolling'
 import {reconcileSessions} from './sessionSnapshot'
+import TacticalMeetingRating from './TacticalMeetingRating'
 import michaelWave from './michael-wave.jpg'
 import michaelWink from './michael-wink.jpg'
 import './live.css'
@@ -54,7 +55,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  useEffect(()=>{if(!liveMeetings)return;mounted.current=true;setSessions([]);setSelected(null);setError('');++version.current;void readSessions();return()=>{mounted.current=false;++version.current}},[companyId,meetingId,date,liveMeetings,readSessions])
  useVisiblePolling(readSessions,3000,liveMeetings)
  async function act(command:string,session?:LiveSessionView,extra:Record<string,unknown>={}){
-  if(writing.current)return
+  if(writing.current)return false
   if (!meetingId && (command === 'start' || command === 'join')) {
     void loadAgenda().catch(() => {}) // The route boundary handles failures on render.
   }
@@ -79,7 +80,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
    setSessions(rows=>rows.map(row=>row.id===session.id?optimisticSession!:row))
   }
   writing.current=true;const ticket=++version.current;setBusy(true);setError('')
-  try{const result=await liveSessionAction({companyId,meetingId,date,command,sessionId:session?.id,rev:session?.rev,...extra});if(!mounted.current||ticket!==version.current)return;offset.current=result.serverNow-Date.now();setSessions(rows=>[result,...rows.filter(row=>row.id!==result.id)]);setSelected(result.id);if(changesSection)setViewedIndex(null)}catch(error){if(mounted.current){if(optimisticSession&&session)setSessions(rows=>rows.map(row=>row.id===session.id?session:row));setError((error as Error).message)}}finally{writing.current=false;if(mounted.current)setBusy(false)}
+  try{const result=await liveSessionAction({companyId,meetingId,date,command,sessionId:session?.id,rev:session?.rev,...extra});if(!mounted.current||ticket!==version.current)return false;offset.current=result.serverNow-Date.now();setSessions(rows=>[result,...rows.filter(row=>row.id!==result.id)]);setSelected(result.id);if(changesSection)setViewedIndex(null);return true}catch(error){if(mounted.current){if(optimisticSession&&session)setSessions(rows=>rows.map(row=>row.id===session.id?session:row));setError((error as Error).message)}return false}finally{writing.current=false;if(mounted.current)setBusy(false)}
  }
  async function callTangent(session:LiveSessionView){
   if(tangentBusy)return
@@ -129,6 +130,7 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  const reviewIndex=session&&!session.canControl&&viewedIndex!==null?viewedIndex:session?.activeIndex||0
  const active=session?.sections[reviewIndex]
  const currentKind=session?.status==='ended'?'conclude':isLiveIssuesSection(active)?'ids':active?.kind || (legacyOrder.includes(active?.id || '')?active!.id:'segue')
+ const ownRating=session?.participants.find(person=>person.userId===me.id)?.rating ?? null
  const currentLabel=session?.status==='ended'?'Conclusion':agenda.find(section=>section.index===reviewIndex)?.label || active?.label || 'Segue'
  const agendaIndex=agenda.findIndex(section=>section.index===session?.activeIndex)
  const previous=agenda[agendaIndex-1]
@@ -197,7 +199,10 @@ export default function LiveMeetings({companyId,meetingId,date,onActiveChange,on
  {meetingId && !session.teamContent && !renderPrivateSection && currentKind!=='rocks' && <p className="muted">Review this meeting's {currentLabel.toLowerCase()} using the private follow-ups below.</p>}
  {(currentKind==='conclude'||session.status==='ended')&&<section><h3>Participants</h3>{session.participants.map(person=><p key={person.userId}><PersonName name={person.name} id={person.userId}/> {person.rating===null?'· Not rated':`· ${person.rating}/10`}</p>)}</section>}
  </div></IssueTimerContext.Provider></LiveSectionContext.Provider>
- {(session.status==='ended'||currentKind==='conclude')&&session.joined&&<section className="live-meeting__ratings"><h3>Rate this meeting: 1–10</h3><p className="muted">Each joined participant submits their own rating. You can update yours here.</p><div className="seg" role="group" aria-label="Your meeting rating">{Array.from({length:10},(_,i)=>i+1).map(rating=><button key={rating} disabled={busy} aria-pressed={session.participants.find(person=>person.userId===me.id)?.rating===rating} onClick={()=>void act('rate',session,{rating})}>{rating}</button>)}</div></section>}
+ {currentKind==='conclude'&&session.joined&&(usesTacticalRating(session)
+  ? liveRatingsOpen(session)&&<TacticalMeetingRating key={session.id} savedChoices={session.yourTacticalRating} savedRating={ownRating} busy={busy}
+   onSave={tacticalRatingChoices=>act('rate',session,{tacticalRatingChoices})}/>
+  : <section className="live-meeting__ratings"><h3>Rate this meeting: 1–10</h3><p className="muted">Each joined participant submits their own rating. You can update yours here.</p><div className="seg" role="group" aria-label="Your meeting rating">{Array.from({length:10},(_,i)=>i+1).map(rating=><button key={rating} disabled={busy} aria-pressed={ownRating===rating} onClick={()=>void act('rate',session,{rating})}>{rating}</button>)}</div></section>)}
  </>}
  {endFor&&session?.id===endFor&&session.status!=='ended'&&<Modal title="End meeting?" onClose={()=>setEndFor(null)}><p>This will end the current meeting. All checked ordinary items visible in this meeting will be archived, including items checked earlier. Permanent and recurring items will stay active. Are you sure you want to continue?</p><div className="live-meeting__controls"><button autoFocus className="btn" onClick={()=>setEndFor(null)}>Cancel</button><button className="btn live-meeting__end" disabled={busy||!(session.canEnd||session.canControl)} onClick={()=>{setEndFor(null);void act('end',session)}}>End meeting</button></div></Modal>}
  </div>{session?.joined&&<MeetingNotes key={companyId+session.id} companyId={companyId} session={session}/>}</div></section>

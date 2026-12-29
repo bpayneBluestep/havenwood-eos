@@ -62,9 +62,44 @@ describe('issue discussion timer', () => {
 describe('joined participants and ratings',()=>{
  it('records the host and independent joins without duplicate people',()=>{const rows=[{userId:'second',name:'Second',joinedAt:2000,rating:null,updatedAt:2000},{userId:'third',name:'Third',joinedAt:3000,rating:null,updatedAt:3000}];expect(uniqueLiveParticipants(session(),rows).map(person=>person.userId)).toEqual(['host','second','third'])})
  it('keeps the latest personal rating and other participants',()=>{const rows=[{userId:'second',name:'Second',joinedAt:2000,rating:7,updatedAt:5000},{userId:'third',name:'Third',joinedAt:3000,rating:9,updatedAt:6000},{userId:'second',name:'Second',joinedAt:2000,rating:8,updatedAt:7000}];const people=uniqueLiveParticipants(session(),rows);expect(people).toHaveLength(3);expect(people.find(person=>person.userId==='second')?.rating).toBe(8);expect(people.find(person=>person.userId==='third')?.rating).toBe(9)})
- it('opens ratings at Conclude and after End',()=>{const ready={...session(),activeIndex:5};const people=uniqueLiveParticipants(ready,[]);expect(validateLiveRating(ready,'host',people,10)).toBe(10);expect(validateLiveRating({...ready,status:'ended'},'host',people,1)).toBe(1)})
+ it('keeps single-number ratings for one-on-ones at Conclusion and after End',()=>{const ready={...session(),meetingId:'private',meetingTypeId:'one-on-one',activeIndex:5};const people=uniqueLiveParticipants(ready,[]);expect(validateLiveRating(ready,'host',people,10)).toEqual({rating:10});expect(validateLiveRating({...ready,status:'ended'},'host',people,1)).toEqual({rating:1})})
  it('rejects nonparticipants and early ratings',()=>{const current=session(),people=uniqueLiveParticipants(current,[]);expect(()=>validateLiveRating({...current,status:'ended'},'outsider',people,8)).toThrow('Join');expect(()=>validateLiveRating(current,'host',people,8)).toThrow('Conclude')})
- it.each([0,11,1.5,'8',null])('rejects invalid rating %s',rating=>{const ended={...session(),status:'ended' as const};expect(()=>validateLiveRating(ended,'host',uniqueLiveParticipants(ended,[]),rating)).toThrow('1 to 10')})
+ it.each([0,11,1.5,'8',null])('rejects invalid one-on-one rating %s',rating=>{const ended={...session(),meetingId:'private',meetingTypeId:'one-on-one',status:'ended' as const};expect(()=>validateLiveRating(ended,'host',uniqueLiveParticipants(ended,[]),rating)).toThrow('1 to 10')})
+})
+
+describe('Tactical meeting ratings', () => {
+ const example = {timeliness:2, personalFocus:1, l10Format:1, teamHealth:2, feeling:2}
+ const ready = {...session(), meetingTypeId:'l10', activeIndex:5}
+ const host = uniqueLiveParticipants(ready, [])
+
+ it('matches the spreadsheet example and computes the result from the answers', () => {
+  expect(validateLiveRating(ready,'host',host,10,example)).toEqual({rating:8,tacticalRatingChoices:example})
+ })
+
+ it.each([[0,0], [1,5], [2,10]])('scores five answers worth %i points as %i', (points,total) => {
+  const choices = Object.fromEntries(Object.keys(example).map(category=>[category,points]))
+  expect(validateLiveRating({...ready,status:'ended'},'host',host,undefined,choices).rating).toBe(total)
+ })
+
+ it.each([
+  undefined,
+  {timeliness:2, personalFocus:1, l10Format:1, teamHealth:2},
+  {...example, feeling:'2'},
+  {...example, feeling:3},
+  {...example, extra:2},
+  [2,1,1,2,2],
+ ])('rejects incomplete or invalid answers even when a numeric total is supplied', choices => {
+  expect(()=>validateLiveRating(ready,'host',host,8,choices)).toThrow('five Tactical rating categories')
+ })
+
+ it('applies to legacy unscheduled Tactical meetings and scheduled Tactical meetings', () => {
+  expect(validateLiveRating({...ready,meetingTypeId:undefined},'host',host,undefined,example).rating).toBe(8)
+  expect(validateLiveRating({...ready,meetingId:'scheduled'},'host',host,undefined,example).rating).toBe(8)
+ })
+
+ it('keeps the numeric rating for other saved meeting types', () => {
+  expect(validateLiveRating({...ready,meetingTypeId:'custom-team'},'host',host,7)).toEqual({rating:7})
+ })
 })
 
 describe('total active time and tangent calls',()=>{

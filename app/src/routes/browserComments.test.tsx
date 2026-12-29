@@ -449,8 +449,57 @@ describe('live meetings and action items',()=>{
  it('starts a shared meeting and gives the facilitator timer controls',async()=>{
   state.current.liveMeetings=true;api.getLiveSessions.mockResolvedValue({sessions:[],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue({...live(),hostId:'a',hostName:'Owner A',joined:true,canControl:true});render(<LiveMeetings companyId="source"/>);const user=userEvent.setup();await user.click(screen.getByRole('button',{name:'Start a meeting'}));await screen.findByRole('button',{name:'Next'});expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'start',companyId:'source'}));await user.click(screen.getByRole('button',{name:'Pause'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'pause',sessionId:'live',rev:1})))
  })
- it('offers each joined participant a 1–10 rating after the meeting',async()=>{
-  state.current.liveMeetings=true;const session={...live(),status:'ended' as const,joined:true,participants:[...live().participants,{userId:'a',name:'Owner A',joinedAt:2,rating:null,updatedAt:2}]};api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue(session);render(<MemoryRouter><LiveMeetings companyId="source"/></MemoryRouter>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Past meetings'}));await user.click(await screen.findByRole('button',{name:'View recap'}));const ratings=within(screen.getByRole('group',{name:'Your meeting rating'}));expect(ratings.getAllByRole('button')).toHaveLength(10);await user.click(ratings.getByRole('button',{name:'9'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'rate',rating:9})))
+ it('keeps the 1–10 rating for joined one-on-one participants',async()=>{
+  state.current.liveMeetings=true;const session={...live(),meetingId:'private',meetingTypeId:'one-on-one',status:'ended' as const,joined:true,participants:[...live().participants,{userId:'a',name:'Owner A',joinedAt:2,rating:null,updatedAt:2}]};api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()});api.liveSessionAction.mockResolvedValue(session);render(<MemoryRouter><LiveMeetings companyId="source" meetingId="private"/></MemoryRouter>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Past meetings'}));await user.click(await screen.findByRole('button',{name:'View recap'}));const ratings=within(screen.getByRole('group',{name:'Your meeting rating'}));expect(ratings.getAllByRole('button')).toHaveLength(10);await user.click(ratings.getByRole('button',{name:'9'}));await waitFor(()=>expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({command:'rate',rating:9})))
+ })
+ it('requires all five Tactical answers and saves them without replacing existing participant ratings', async () => {
+  state.current.liveMeetings = true
+  const current = live()
+  const attendee = {userId:'a',name:'Owner A',joinedAt:2,rating:null,updatedAt:2}
+  const session = {
+   ...current, meetingTypeId:'l10', status:'ended' as const, joined:true,
+   participants:[{...current.participants[0], rating:9}, attendee],
+  }
+  const choices = {timeliness:2, personalFocus:1, l10Format:1, teamHealth:2, feeling:2}
+  api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()})
+  api.liveSessionAction.mockRejectedValueOnce(new Error('Could not save rating'))
+  api.liveSessionAction.mockResolvedValueOnce({
+   ...session, yourTacticalRating:choices,
+   participants:[session.participants[0], {...attendee,rating:8}],
+  })
+  render(<MemoryRouter><LiveMeetings companyId="source" requestedSessionId="live"/></MemoryRouter>)
+  const user = userEvent.setup()
+  await screen.findByRole('heading',{name:'Rate this Tactical meeting'})
+  expect(screen.getByText('· 9/10')).toBeTruthy()
+  const save = screen.getByRole<HTMLButtonElement>('button',{name:'Save rating'})
+  const answer = (category:string, percent:string) => user.click(within(screen.getByRole('group',{name:category})).getByRole('radio',{name:percent}))
+  await answer('Timeliness','90%+')
+  await answer('Personal focus','50–90%')
+  await answer('L10 format','50–90%')
+  await answer('Team health','90%+')
+  expect(save.disabled).toBe(true)
+  expect(api.liveSessionAction).not.toHaveBeenCalled()
+  await answer('Feeling','90%+')
+  expect(screen.getByText('Your score 8/10')).toBeTruthy()
+  await user.click(save)
+  await screen.findByText('Could not save rating')
+  expect(save.disabled).toBe(false)
+  expect(screen.getByText('Your score 8/10')).toBeTruthy()
+  await user.click(save)
+  await screen.findByText('Saved rating 8/10')
+  expect(api.liveSessionAction).toHaveBeenLastCalledWith(expect.objectContaining({command:'rate',sessionId:'live',tacticalRatingChoices:choices}))
+  expect(api.liveSessionAction.mock.lastCall?.[0]).not.toHaveProperty('rating')
+  expect(screen.getByText('· 9/10')).toBeTruthy()
+  expect(screen.getByText('· 8/10')).toBeTruthy()
+  expect(save.disabled).toBe(true)
+ })
+ it('does not show the form to a person who never joined the Tactical meeting', async () => {
+  state.current.liveMeetings = true
+  const session = {...live(),meetingTypeId:'l10',status:'ended' as const}
+  api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()})
+  render(<MemoryRouter><LiveMeetings companyId="source" requestedSessionId="live"/></MemoryRouter>)
+  await screen.findByRole('heading',{name:'Participants'})
+  expect(screen.queryByRole('heading',{name:'Rate this Tactical meeting'})).toBeNull()
  })
  it('places the agenda in the sidebar and shows only the active populated section',async()=>{
   const slot=document.createElement('div');slot.id='live-meeting-sidebar';document.body.append(slot)
