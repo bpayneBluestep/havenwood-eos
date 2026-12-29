@@ -330,7 +330,7 @@ export interface Scorecard {
   cadence: string
   periods: string[]
   currentPeriod: string
-  sectionsRev?: {id: string; rev: number}[]
+  sectionLayout?: {teamId:string; rev:number; sections:string[]; canManage:boolean}
   rows: Measurable[]
 }
 
@@ -536,7 +536,11 @@ export const bulkSetScores = (
   entries: { measurableId: string; periodKey: string; value: number | null }[],
 ): Promise<{ written: number; rows: Measurable[] }> => post('bulkSetScores', { entries })
 
-export const saveScorecardSections = (fields: {companyId: string; cadence: string; sections: {name: string; newName: string}[]; revisions: {id: string; rev: number}[]}): Promise<Scorecard> => post('saveScorecardSections', fields)
+export const saveScorecardSections = (fields: {
+  companyId:string; cadence:string; layoutRev:number; sections:string[]
+  placements:import('../../platform/scorecardModel').ScorecardPlacement[]
+  revisions:{id:string;rev:number}[]
+}): Promise<Scorecard> => post('saveScorecardSections', fields)
 
 export const archiveMeasurable = (id: string): Promise<unknown> => post('archiveMeasurable', { id })
 

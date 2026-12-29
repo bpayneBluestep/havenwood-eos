@@ -1,5 +1,5 @@
 import {weekSundayLabel} from '../lib/periodLabels'
-import {MEASURABLE_TAGS, type MeasurableTag, validateSourceUrl, assignedTeams, compareMeasurables, orderMeasurables, redPeriodLabel, greenPeriodLabel} from '../../../platform/scorecardModel'
+import {MEASURABLE_TAGS, type MeasurableTag, validateSourceUrl, assignedTeams, orderMeasurables, redPeriodLabel, greenPeriodLabel} from '../../../platform/scorecardModel'
 import {newestPeriods} from '../lib/listModel'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getMeetingScorecard, getMeetings, getScorecard, peekScorecard, saveMeasurable, setScore, archiveMeasurable, saveScorecardSections } from '../api'
@@ -26,7 +26,7 @@ import {VoiceDictationInput} from '../components/VoiceDictation'
  * period sequence as the headings.
  */
 export default function Scorecard({embedded=false,ownedOnly=false,companyId,initialData,meetingId,meetingDate}:{embedded?:boolean;ownedOnly?:boolean;companyId?:string;initialData?:SC;meetingId?:string;meetingDate?:string}) {
-  const { company:activeCompany, companies,team:currentTeam,teams,me,scorecardEditing } = useApp()
+  const { company:activeCompany, companies,team:currentTeam,teams,me } = useApp()
   const targetCompanyId=companyId||activeCompany.id
   const company=companies.find(item=>item.id===targetCompanyId)||activeCompany
   const team=teams?.[targetCompanyId]||(targetCompanyId===activeCompany.id?currentTeam:[])
@@ -34,14 +34,15 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
   const [sc, setSc] = useState<SC | null>(()=>initialData||(!embedded && !meetingId && peekScorecard(targetCompanyId, 'weekly', 13))||null)
   const [err, setErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<Measurable | 'new' | null>(null)
-  const [sectionsOpen, setSectionsOpen] = useState(false)
-  const [sectionFocus,setSectionFocus]=useState<string | undefined>()
+  const [sectionDraft, setSectionDraft] = useState<{scorecard:SC;focus?:string} | null>(null)
+  const [loadingSections, setLoadingSections] = useState(false)
   const [dropFor, setDropFor] = useState<Measurable | null>(null)
   const sectionActive=useLiveSectionActive('scorecard')
   const preloadInactive=useLiveSectionPreload()
   const preloadAtMount=useRef(preloadInactive&&!sectionActive).current
 
   useEffect(()=>{if(embedded&&initialData)setSc(previous=>reconcileRowsSnapshot(previous,initialData))},[embedded,initialData])
+  useEffect(() => {setSectionDraft(null)}, [targetCompanyId,cadence])
 
   const load = useCallback(() => {
     setErr(null)
@@ -58,6 +59,20 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
   const cadences = company.settings.scorecardCadences?.length ? company.settings.scorecardCadences : ['weekly']
   const visibleRows=useMemo(()=>(sc?.rows||[]).filter(row=>!ownedOnly||!!row.ownerId?.trim()),[sc,ownedOnly])
   const escalating = useMemo(() => visibleRows.filter(r=>r.escalate), [visibleRows])
+  const canManageSections = !!sc?.sectionLayout?.canManage && sc.sectionLayout.teamId === targetCompanyId && sc.cadence === cadence
+  const visibleSections = meetingId
+    ? sc?.sectionLayout?.sections.filter(name => visibleRows.some(row => row.group === name))
+    : sc?.sectionLayout?.sections
+  const editorLayout = sectionDraft?.scorecard.sectionLayout
+
+  async function openSections(focus?:string) {
+    if (!sc || !canManageSections) return
+    if (!meetingId) {setSectionDraft({scorecard:sc,focus});return}
+    setLoadingSections(true); setErr(null)
+    try {setSectionDraft({scorecard:await getScorecard(targetCompanyId,cadence,13),focus})}
+    catch (error) {setErr(error instanceof Error ? error.message : 'Could not load scorecard sections.')}
+    finally {setLoadingSections(false)}
+  }
 
   return (
     <div className={embedded ? 'scorecard-workspace scorecard-workspace--embedded' : 'page scorecard-workspace'}>
@@ -78,7 +93,7 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
               ))}
             </div>
           )}
-          {scorecardEditing && sc && sc.rows.length > 0 && <button className="btn" onClick={() => {setSectionFocus(undefined);setSectionsOpen(true)}}>Manage sections</button>}
+          {canManageSections && <button className="btn" disabled={loadingSections} onClick={() => void openSections()}>Manage sections</button>}
           <button className="btn btn--primary" onClick={() => setEditing('new')}>+ Measurable</button>
         </div>
       </div>
@@ -101,7 +116,7 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
 
       {!sc ? (
         <Loading what="Loading the scorecard" />
-      ) : visibleRows.length === 0 ? (
+      ) : visibleRows.length === 0 && !visibleSections?.some(Boolean) ? (
         <div className="card">
           <Empty title={meetingId?'No scorecard items selected':'No measurables yet'}>
             {meetingId?'Select this one-on-one under Display in on a measurable.':'Add the 5–15 numbers your leadership team already reviews each week. Each one needs an owner and a goal — everything else is derived.'}
@@ -124,10 +139,10 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
                 </tr>
               </thead>
               <tbody>
-                {withGroupHeaders(visibleRows).map(item =>
+                {withGroupHeaders(visibleRows,visibleSections).map(item =>
                   item.kind === 'group' ? (
-                    <tr className="grid__group" key={'g-' + item.label}>
-                      <td colSpan={sc.periods.length + 2}><span className="grid__group-label">{scorecardEditing ? <button type="button" className="section-title" title="Rename or move this section" onClick={()=>{setSectionFocus(item.label==='Ungrouped'?'':item.label);setSectionsOpen(true)}}>{item.label}<span aria-hidden="true"> ✎</span></button> : item.label}</span></td>
+                    <tr className="grid__group" key={'g-' + item.name}>
+                      <td colSpan={sc.periods.length + 2}><span className="grid__group-label">{canManageSections ? <button type="button" className="section-title" disabled={loadingSections} title="Manage this section" onClick={()=>void openSections(item.name)}>{item.name || 'Ungrouped'}<span aria-hidden="true"> ✎</span></button> : item.name || 'Ungrouped'}</span></td>
                     </tr>
                   ) : (
                     <Row
@@ -152,7 +167,11 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
         </div>
       )}
 
-      {sectionsOpen && sc && <SectionsModal focusSection={sectionFocus} rows={sc.rows} companyId={targetCompanyId} cadence={cadence} onClose={() => setSectionsOpen(false)} onSaved={() => {setSectionsOpen(false); load()}}/>}
+      {canManageSections && sectionDraft && editorLayout?.canManage && editorLayout.teamId === targetCompanyId &&
+        sectionDraft.scorecard.cadence === cadence &&
+        <SectionsModal layout={editorLayout} focusSection={sectionDraft.focus} rows={sectionDraft.scorecard.rows}
+          companyId={targetCompanyId} cadence={cadence} onClose={() => setSectionDraft(null)}
+          onSaved={() => {setSectionDraft(null); load()}}/>}
 
       {editing && (
         <MeasurableModal
@@ -180,20 +199,20 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
 }
 
 /** Measurables can be organised into labelled groups (Sales, Clinical, Ops…). */
-type Item = { kind: 'group'; label: string } | { kind: 'row'; row: Measurable }
-function withGroupHeaders(rows: Measurable[]): Item[] {
-  const out: Item[] = []
-  let last: string | null = null
-  const anyGroups = rows.some(r => r.group)
+type Item = {kind:'group'; name:string} | {kind:'row';row:Measurable}
+function withGroupHeaders(rows: Measurable[], sections: string[] = []): Item[] {
+  const groups = new Map<string,Measurable[]>(sections.map(name => [name, []]))
   for (const row of orderMeasurables(rows)) {
-    const g = row.group || ''
-    if (anyGroups && g !== last) {
-      out.push({ kind: 'group', label: g || 'Ungrouped' })
-      last = g
-    }
-    out.push({ kind: 'row', row })
+    const name = row.group || ''
+    const group = groups.get(name)
+    if (group) group.push(row)
+    else groups.set(name,[row])
   }
-  return out
+  const headers = [...groups.keys()].some(Boolean)
+  return [...groups].flatMap(([name, groupRows]):Item[] => [
+    ...(headers ? [{kind:'group' as const,name}] : []),
+    ...groupRows.map(row => ({kind:'row' as const,row})),
+  ])
 }
 
 function Row({
@@ -349,7 +368,6 @@ function MeasurableModal({
   const [privateMeetings,setPrivateMeetings]=useState<{meeting:Meeting;teamId:string}[]>([])
   const [title, setTitle] = useState(initial?.title || '')
   const [tags, setTags] = useState<MeasurableTag[]>(initial?.tags ?? [])
-  const [group, setGroup] = useState(initial?.group || '')
   const [ownerId, setOwnerId] = useState(initial?.ownerId || defaultOwnerId || '')
   const [ownerName, setOwnerName] = useState(initial?.ownerName || defaultOwnerName || '')
   const [valueType, setValueType] = useState(initial?.valueType || 'number')
@@ -401,7 +419,7 @@ function MeasurableModal({
         rev: initial?.rev,
         title: title.trim(),
         tags,
-        group: group.trim(), ...(scorecardEditing ? {sourceUrl: validUrl, assignedTeamIds: teamIds, assignedMeetingIds:meetingIds} : {}),
+        ...(scorecardEditing ? {sourceUrl: validUrl, assignedTeamIds: teamIds, assignedMeetingIds:meetingIds} : {}),
         ownerId, ownerName,
         cadence: initial?.cadence || cadence,
         valueType,
@@ -436,17 +454,10 @@ function MeasurableModal({
         <VoiceDictationInput id="m-title" className="input" value={title} autoFocus onChange={e => setTitle(e.target.value)}
                placeholder="e.g. Census — end of week" />
       </div>
-      <div className="row2">
-        <div className="field">
-          <label>Owner</label>
-          <OwnerPicker team={team} value={ownerId} valueName={ownerName} onChange={(id, n) => { setOwnerId(id); setOwnerName(n) }} />
-          <div className="field__hint">Exactly one person is accountable for a number.</div>
-        </div>
-        <div className="field">
-          <label htmlFor="m-group">Group <span className="faint">(optional)</span></label>
-          <VoiceDictationInput id="m-group" className="input" value={group} onChange={e => setGroup(e.target.value)}
-                 placeholder="Residential, Clinical, Ops…" />
-        </div>
+      <div className="field">
+        <label>Owner</label>
+        <OwnerPicker team={team} value={ownerId} valueName={ownerName} onChange={(id, n) => { setOwnerId(id); setOwnerName(n) }} />
+        <div className="field__hint">Exactly one person is accountable for a number.</div>
       </div>
       <fieldset className="field team-assignments measurable-tag-options">
         <legend>Tags</legend>
@@ -531,21 +542,106 @@ function MeasurableModal({
   )
 }
 
-export function SectionsModal({rows, companyId, cadence, onClose, onSaved, focusSection}: {focusSection?:string; rows: Measurable[]; companyId: string; cadence: string; onClose: () => void; onSaved: () => void}) {
-  const [sections, setSections] = useState(() => [...new Set([...rows].sort(compareMeasurables).map(row => row.group || ''))].map(name => ({name,newName:name})))
+export function SectionsModal({layout, rows, companyId, cadence, onClose, onSaved, focusSection}: {
+  layout:NonNullable<SC['sectionLayout']>
+  rows:Measurable[]
+  companyId:string
+  cadence:string
+  onClose:() => void
+  onSaved:() => void
+  focusSection?:string
+}) {
+  const [sections, setSections] = useState(() =>
+    layout.sections.map((name, id) => ({id, name, originalName:name as string | undefined})),
+  )
+  const nextId = useRef(sections.length)
+  const [focusId, setFocusId] = useState(() => sections.find(section => section.originalName === focusSection)?.id)
+  const [placements, setPlacements] = useState(() => {
+    const idsByName = new Map(sections.map(section => [section.name, section.id]))
+    return new Map(rows.map(row => [row.id, idsByName.get(row.group || '')]))
+  })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  function addSection() {
+    const id = nextId.current++
+    setSections(current => [...current, {id, name:'', originalName:undefined}])
+    setFocusId(id)
+  }
+
   function move(index: number, direction: number) {
-    setSections(current => {const next=[...current]; [next[index],next[index+direction]]=[next[index+direction],next[index]]; return next})
+    setSections(current => {
+      const next = [...current]
+      const destination = index + direction
+      const section = next[index]
+      next[index] = next[destination]
+      next[destination] = section
+      return next
+    })
   }
+
   async function save() {
+    if (sections.some(section => section.originalName !== '' && !section.name.trim())) {
+      setError('Enter a name for each section.')
+      return
+    }
+    const names = new Map(sections.map(section => [section.id, section.name.trim()]))
+    const assignments = rows.map(row => ({id:row.id, group:names.get(placements.get(row.id) ?? -1)}))
+    if (assignments.some(row => row.group === undefined)) {
+      setError('Choose a section for every measurable.')
+      return
+    }
     setBusy(true); setError(null)
-    try {await saveScorecardSections({companyId,cadence,sections,revisions:rows.map(row => ({id:row.id,rev:row.rev}))}); onSaved()}
-    catch (error: unknown) {setError(error instanceof Error ? error.message : 'Could not save sections.')}
-    finally {setBusy(false)}
+    try {
+      await saveScorecardSections({
+        companyId, cadence, layoutRev:layout.rev, sections:[...names.values()],
+        placements:assignments.map(row => ({id:row.id,group:row.group!})),
+        revisions:rows.map(row => ({id:row.id,rev:row.rev})),
+      })
+      onSaved()
+    } catch (error: unknown) {
+      setError(error instanceof Error ? error.message : 'Could not save sections.')
+    } finally {
+      setBusy(false)
+    }
   }
-  return <Modal title="Manage scorecard sections" onClose={onClose} footer={<><button className="btn" disabled={busy} onClick={onClose}>Cancel</button><button className="btn btn--primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save sections'}</button></>}>
-    <p className="muted">Move sections up or down and change their names. Changes apply to this team's scorecard and cadence.</p><ErrorBanner error={error}/>
-    <div className="section-editor">{sections.map((section,index) => <div className="section-editor__row" key={section.name}><label>Section name<VoiceDictationInput autoFocus={focusSection !== undefined && section.name === focusSection} className="input" aria-label={`Section name for ${section.name || 'Ungrouped'}`} value={section.newName} disabled={busy} placeholder="Ungrouped" onChange={event => setSections(current => current.map((value,i) => i === index ? {...value,newName:event.target.value} : value))}/></label><button className="btn btn--sm" aria-label={`Move ${section.newName || 'Ungrouped'} up`} disabled={busy || index === 0} onClick={() => move(index,-1)}>↑</button><button className="btn btn--sm" aria-label={`Move ${section.newName || 'Ungrouped'} down`} disabled={busy || index === sections.length - 1} onClick={() => move(index,1)}>↓</button></div>)}</div>
+
+  return <Modal title="Manage scorecard sections" onClose={onClose} footer={<>
+    <button className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+    <button className="btn btn--primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save sections'}</button>
+  </>}>
+    <ErrorBanner error={error}/>
+    <div className="section-editor">
+      {sections.map((section,index) => {
+        const label = section.name.trim() || (section.originalName === undefined ? 'New section' : 'Ungrouped')
+        return <div className="section-editor__row" key={section.id}>
+          <label>Section name
+            <VoiceDictationInput autoFocus={section.id === focusId} className="input"
+              aria-label={`Section name for ${section.originalName === undefined ? 'new section' : section.originalName || 'Ungrouped'}`}
+              value={section.name} disabled={busy}
+              onChange={event => setSections(current => current.map(value =>
+                value.id === section.id ? {...value,name:event.target.value} : value,
+              ))}
+            />
+          </label>
+          <button className="btn btn--sm" aria-label={`Move ${label} up`} disabled={busy || index === 0} onClick={() => move(index,-1)}>↑</button>
+          <button className="btn btn--sm" aria-label={`Move ${label} down`} disabled={busy || index === sections.length - 1} onClick={() => move(index,1)}>↓</button>
+        </div>
+      })}
+      <div><button type="button" className="btn btn--sm" disabled={busy} onClick={addSection}>+ Section</button></div>
+    </div>
+    {rows.length > 0 && <fieldset className="section-placements">
+      <legend>Move measurables</legend>
+      {rows.map(row => <label className="section-placements__row" key={row.id}>
+        <span>{row.title}</span>
+        <select className="select" aria-label={`Section for ${row.title}`} disabled={busy}
+          value={placements.get(row.id) ?? ''}
+          onChange={event => setPlacements(current => new Map(current).set(row.id,Number(event.target.value)))}>
+          {sections.map(section => <option key={section.id} value={section.id}>
+            {section.name.trim() || (section.originalName === undefined ? 'New section' : 'Ungrouped')}
+          </option>)}
+        </select>
+      </label>)}
+    </fieldset>}
   </Modal>
 }

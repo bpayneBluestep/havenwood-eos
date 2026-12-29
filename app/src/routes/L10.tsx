@@ -72,8 +72,7 @@ function L10({embedded=false,section,sectionLabel,sectionNumber,companyId,pollAc
           <Section n={1} item={data.agenda[0]}>
             <div className="card__body">
               <p className="muted" style={{ margin: 0 }}>
-                One personal and one professional good-news item from everyone. No business — this
-                part is for the humans in the room.
+                Share one personal win, and one professional win.
               </p>
             </div>
           </Section>

@@ -3,7 +3,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {act,cleanup,render,screen,within,waitFor,fireEvent} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {ApiError,type Issue,type Rock,type Measurable} from '../api'
-const api=vi.hoisted(()=>({sendMeetingPresence:vi.fn(),markHeadlineRead:vi.fn(),saveMilestone:vi.fn(),getLiveMeetingDirectory:vi.fn(),getIssues:vi.fn(),saveIssue:vi.fn(),solveIssue:vi.fn(),getRocks:vi.fn(),getRocksBoard:vi.fn(),archiveRock:vi.fn(),moveRockQuarter:vi.fn(),saveRock:vi.fn(),saveScorecardSections:vi.fn(),getScorecard:vi.fn(),saveMeasurable:vi.fn(),setScore:vi.fn(),getLiveSessions:vi.fn(),liveSessionAction:vi.fn(),getHeadlineCascadeTeams:vi.fn(),getHeadlines:vi.fn(),saveHeadline:vi.fn(),cascadeHeadline:vi.fn(),getTodos:vi.fn(),getMy90:vi.fn(),saveMeeting:vi.fn(),getL10:vi.fn(),getMeetings:vi.fn(),getMeetingTypes:vi.fn(),organizationMeetingTemplates:vi.fn(),saveOrganizationMeetingTemplates:vi.fn(),adminMeetingTypes:vi.fn(),adminSaveMeetingTypes:vi.fn()}))
+const api=vi.hoisted(()=>({sendMeetingPresence:vi.fn(),markHeadlineRead:vi.fn(),saveMilestone:vi.fn(),getLiveMeetingDirectory:vi.fn(),getIssues:vi.fn(),saveIssue:vi.fn(),solveIssue:vi.fn(),getRocks:vi.fn(),getRocksBoard:vi.fn(),archiveRock:vi.fn(),moveRockQuarter:vi.fn(),saveRock:vi.fn(),saveScorecardSections:vi.fn(),getScorecard:vi.fn(),getMeetingScorecard:vi.fn(),saveMeasurable:vi.fn(),setScore:vi.fn(),getLiveSessions:vi.fn(),liveSessionAction:vi.fn(),getHeadlineCascadeTeams:vi.fn(),getHeadlines:vi.fn(),saveHeadline:vi.fn(),cascadeHeadline:vi.fn(),getTodos:vi.fn(),getMy90:vi.fn(),saveMeeting:vi.fn(),getL10:vi.fn(),getMeetings:vi.fn(),getMeetingTypes:vi.fn(),organizationMeetingTemplates:vi.fn(),saveOrganizationMeetingTemplates:vi.fn(),adminMeetingTypes:vi.fn(),adminSaveMeetingTypes:vi.fn()}))
 const state=vi.hoisted(()=>({current:{} as any}))
 vi.mock('../api',async()=>({...await vi.importActual('../api'),...api}))
 vi.mock('../state',()=>({useApp:()=>state.current}))
@@ -26,6 +26,7 @@ const company={id:'source',name:'Source team',settings:{scorecardCadences:['week
 const baseIssue:Issue={archivedAt:null,createdByName:'Owner A',rank:1,solution:null,solvedAt:null,id:'one',title:'Zulu issue',description:'Example issue description',ownerId:'b',priority:5,term:'short',status:'open',rev:4,createdDate:'2026-11-11',linkedTodoIds:[]}
 const rock:Rock={quarterKey:'2026-Q4',companyRock:false,dueDate:null,archivedAt:null,completedAt:null,rollUp:false,id:'rock',title:'Example Rock',ownerId:'a',ownerName:'Owner A',status:'on_track',rev:1,description:'Long Rock description',notes:[],milestones:[{id:'milestone',title:'Example milestone',ownerId:'a',done:false,dueDate:'2099-01-01',completedAt:null}]}
 const measurable:Measurable={active:true,archivedAt:null,displayOrder:999,escalate:false,id:'measure',title:'Example measurable',ownerId:'a',ownerName:'Owner A',rev:2,group:'Admissions',cadence:'weekly',goal:{op:'gte',target:1,target2:null},valueType:'number',cells:[],sourceTeamId:'source',assignedTeamIds:['source'],sourceUrl:'https://example.com/report'}
+const scorecardLayout={teamId:'source',rev:0,sections:['Admissions','Finance'],canManage:true}
 beforeEach(()=>{
  vi.clearAllMocks();api.getHeadlineCascadeTeams.mockResolvedValue({rows:[{id:"source",name:"Source team"},{id:"second",name:"Second team"}]});api.sendMeetingPresence.mockResolvedValue({})
  api.saveMilestone.mockResolvedValue({});api.getLiveMeetingDirectory.mockResolvedValue({rows:[]})
@@ -34,7 +35,7 @@ beforeEach(()=>{
  state.current={company,team:people,me:{id:'a',name:'Owner A'},nameOf:(id:string)=>people.find(person=>person.id===id)?.name || '',companies:[company,{id:'second',name:'Second team',settings:{scorecardCadences:['weekly']},periods:{quarter:'2026-Q4'}}],scorecardEditing:true,milestoneWorkflow:false,meetingWorkflow:false}
  api.getIssues.mockResolvedValue({rows:[baseIssue,{...baseIssue,id:'two',title:'Alpha issue',ownerId:'a',createdDate:'2026-11-10'}]})
  api.getRocks.mockResolvedValue({rows:[rock],counts:{companies:1}})
- api.getScorecard.mockResolvedValue({rows:[measurable,{...measurable,id:'measure2',title:'Second measure',group:'Finance'}],periods:['2026-11-09'],currentPeriod:'2026-11-09'})
+ api.getScorecard.mockResolvedValue({rows:[measurable,{...measurable,id:'measure2',title:'Second measure',group:'Finance'}],cadence:'weekly',sectionLayout:scorecardLayout,periods:['2026-11-09'],currentPeriod:'2026-11-09'})
  api.getL10.mockResolvedValue({agenda:['Segue','Scorecard','Rock review','Headlines','Action Items','Issues','Conclusion'].map(label=>({label,minutes:5})),scorecard:{rows:[],periods:[]},rocks:[],headlines:[],todos:{rows:[],completed:0,total:0,pct:null,target:.9},issues:[]});
  api.setScore.mockResolvedValue({});api.saveIssue.mockResolvedValue({});api.saveRock.mockResolvedValue({});api.saveMeasurable.mockResolvedValue({});api.saveScorecardSections.mockResolvedValue({})
 })
@@ -338,11 +339,55 @@ describe('scorecard browser comments',()=>{
   api.getScorecard.mockResolvedValue({rows:[{...measurable,readOnly:true}],periods:['2026-11-09'],currentPeriod:'2026-11-09'});render(<Scorecard/>);await screen.findByText('Example measurable');expect(screen.queryByRole('button',{name:'Row actions'})).toBeNull();expect(screen.getByText('Shared')).toBeTruthy()
  })
  it('reorders and renames sections with all row revisions',async()=>{
-  render(<SectionsModal rows={[measurable,{...measurable,id:'second',group:'Finance',rev:3}]} companyId="source" cadence="weekly" onClose={()=>{}} onSaved={()=>{}}/>);const user=userEvent.setup();await user.click(screen.getByRole('button',{name:'Move Finance up'}));await user.clear(screen.getByLabelText('Section name for Finance'));await user.type(screen.getByLabelText('Section name for Finance'),'Operations');await user.click(screen.getByRole('button',{name:'Save sections'}));await waitFor(()=>expect(api.saveScorecardSections).toHaveBeenCalledWith({companyId:'source',cadence:'weekly',sections:[{name:'Finance',newName:'Operations'},{name:'Admissions',newName:'Admissions'}],revisions:[{id:'measure',rev:2},{id:'second',rev:3}]}))
+  render(<SectionsModal layout={scorecardLayout} rows={[measurable,{...measurable,id:'second',title:'Budget',group:'Finance',rev:3}]} companyId="source" cadence="weekly" onClose={()=>{}} onSaved={()=>{}}/>);const user=userEvent.setup();await user.click(screen.getByRole('button',{name:'Move Finance up'}));await user.clear(screen.getByLabelText('Section name for Finance'));await user.type(screen.getByLabelText('Section name for Finance'),'Operations');await user.click(screen.getByRole('button',{name:'Save sections'}));await waitFor(()=>expect(api.saveScorecardSections).toHaveBeenCalledWith({companyId:'source',cadence:'weekly',layoutRev:0,sections:['Operations','Admissions'],placements:[{id:'measure',group:'Admissions'},{id:'second',group:'Operations'}],revisions:[{id:'measure',rev:2},{id:'second',rev:3}]}))
  })
  it('retains section edits after a conflict',async()=>{
   api.saveScorecardSections.mockRejectedValue(new Error('Reload the scorecard'))
-  render(<SectionsModal rows={[measurable]} companyId="source" cadence="weekly" onClose={()=>{}} onSaved={()=>{}}/>);fireEvent.change(screen.getByLabelText('Section name for Admissions'),{target:{value:'Updated section'}});fireEvent.click(screen.getByRole('button',{name:'Save sections'}));await screen.findByText('Reload the scorecard');expect((screen.getByLabelText('Section name for Admissions') as HTMLInputElement).value).toBe('Updated section')
+  render(<SectionsModal layout={scorecardLayout} rows={[measurable]} companyId="source" cadence="weekly" onClose={()=>{}} onSaved={()=>{}}/>);fireEvent.change(screen.getByLabelText('Section name for Admissions'),{target:{value:'Updated section'}});fireEvent.click(screen.getByRole('button',{name:'Save sections'}));await screen.findByText('Reload the scorecard');expect((screen.getByLabelText('Section name for Admissions') as HTMLInputElement).value).toBe('Updated section')
+ })
+ it('lets an admin add a section before the first measurable and displays the empty section',async()=>{
+  const emptyScorecard={cadence:'weekly',rows:[],periods:[],currentPeriod:'',sectionLayout:{...scorecardLayout,sections:[]}}
+  api.getScorecard.mockResolvedValueOnce(emptyScorecard).mockResolvedValue({...emptyScorecard,sectionLayout:{...scorecardLayout,rev:1,sections:['Quality']}})
+  render(<Scorecard/>)
+  const user=userEvent.setup()
+  await user.click(await screen.findByRole('button',{name:'Manage sections'}))
+  await user.click(screen.getByRole('button',{name:'+ Section'}))
+  await user.type(screen.getByLabelText('Section name for new section'),'Quality')
+  await user.click(screen.getByRole('button',{name:'Save sections'}))
+  expect(await screen.findByRole('button',{name:'Quality'})).toBeTruthy()
+  expect(api.saveScorecardSections).toHaveBeenCalledWith({
+    companyId:'source',cadence:'weekly',layoutRev:0,sections:['Quality'],placements:[],revisions:[],
+  })
+ })
+ it('moves a shared measurable in its display team without editing the measurable definition',async()=>{
+  const layout={...scorecardLayout,rev:2}
+  api.getScorecard.mockResolvedValue({rows:[{...measurable,readOnly:true,sourceTeamId:'second'}],cadence:'weekly',sectionLayout:layout,periods:[],currentPeriod:''})
+  render(<Scorecard/>)
+  const user=userEvent.setup()
+  await user.click(await screen.findByRole('button',{name:'Manage sections'}))
+  await user.selectOptions(screen.getByLabelText('Section for Example measurable'),screen.getByRole('option',{name:'Finance'}))
+  await user.click(screen.getByRole('button',{name:'Save sections'}))
+  await waitFor(()=>expect(api.saveScorecardSections).toHaveBeenCalledWith(expect.objectContaining({
+    companyId:'source',layoutRev:2,placements:[{id:measurable.id,group:'Finance'}],
+  })))
+  expect(api.saveMeasurable).not.toHaveBeenCalled()
+ })
+ it('uses the selected team permission even when the caller administers another team',async()=>{
+  state.current.me.isTeamAdmin=true
+  api.getScorecard.mockResolvedValue({rows:[measurable],cadence:'weekly',sectionLayout:{...scorecardLayout,canManage:false},periods:[],currentPeriod:''})
+  render(<Scorecard/>)
+  await screen.findByText('Admissions')
+  expect(screen.queryByRole('button',{name:'Manage sections'})).toBeNull()
+  expect(screen.queryByRole('button',{name:'Admissions'})).toBeNull()
+ })
+ it('loads the complete team Scorecard when managing sections from a filtered one-on-one',async()=>{
+  api.getMeetingScorecard.mockResolvedValue({rows:[measurable],cadence:'weekly',sectionLayout:scorecardLayout,periods:[],currentPeriod:''})
+  render(<Scorecard embedded meetingId="private-meeting" meetingDate="2026-12-29"/>)
+  const user=userEvent.setup()
+  await user.click(await screen.findByRole('button',{name:'Manage sections'}))
+  const dialog=await screen.findByRole('dialog',{name:'Manage scorecard sections'})
+  expect(within(dialog).getByLabelText('Section for Second measure')).toBeTruthy()
+  expect(api.getScorecard).toHaveBeenCalledWith('source','weekly',13)
  })
 })
 
@@ -352,7 +397,7 @@ describe('shared meeting scorecard display',()=>{
  })
  it('uses the same grouped, editable scorecard inside a meeting',async()=>{
   render(<L10 embedded section="scorecard"/>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Admissions'}));expect(screen.getByRole('dialog',{name:'Manage scorecard sections'})).toBeTruthy();expect(document.activeElement).toBe(screen.getByLabelText('Section name for Admissions'))
-  await user.clear(screen.getByLabelText('Section name for Admissions'));await user.type(screen.getByLabelText('Section name for Admissions'),'Intake');await user.click(screen.getByRole('button',{name:'Save sections'}));await waitFor(()=>expect(api.saveScorecardSections).toHaveBeenCalledWith(expect.objectContaining({companyId:'source',cadence:'weekly',sections:expect.arrayContaining([{name:'Admissions',newName:'Intake'}])})))
+  await user.clear(screen.getByLabelText('Section name for Admissions'));await user.type(screen.getByLabelText('Section name for Admissions'),'Intake');await user.click(screen.getByRole('button',{name:'Save sections'}));await waitFor(()=>expect(api.saveScorecardSections).toHaveBeenCalledWith(expect.objectContaining({companyId:'source',cadence:'weekly',sections:expect.arrayContaining(['Intake'])})))
  })
  it('saves the selected number display from the measurable title editor',async()=>{
   render(<Scorecard/>);const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Example measurable'}));await user.selectOptions(screen.getByLabelText('Value'),'currency');expect(screen.getByText(/Display example:.*1,234.56/)).toBeTruthy();await user.click(screen.getByRole('button',{name:'Save'}));await waitFor(()=>expect(api.saveMeasurable).toHaveBeenCalledWith(expect.objectContaining({id:'measure',valueType:'currency',rev:2})))
@@ -420,7 +465,7 @@ describe('live meetings and action items',()=>{
    const sidebar=within(slot);expect(sidebar.getAllByRole('button').map(button=>button.textContent?.split('0:00')[0])).toHaveLength(6)
    expect(sidebar.getByRole('complementary',{name:'Meeting agenda'})).toBeTruthy()
    const panel=within(await screen.findByRole('region',{name:'Current meeting section'}))
-   expect(panel.getByRole('heading',{name:'Segue'})).toBeTruthy();expect(screen.getAllByText('Example team headline').every(node=>node.closest('[hidden]'))).toBe(true);expect(screen.getAllByText('Zulu issue').every(node=>node.closest('[hidden]'))).toBe(true)
+   expect(panel.getByRole('heading',{name:'Segue'})).toBeTruthy();expect(panel.getByText('Share one personal win, and one professional win.')).toBeTruthy();expect(screen.getAllByText('Example team headline').every(node=>node.closest('[hidden]'))).toBe(true);expect(screen.getAllByText('Zulu issue').every(node=>node.closest('[hidden]'))).toBe(true)
    await waitFor(()=>expect(api.getL10).toHaveBeenCalledWith('source'));expect(api.getScorecard).not.toHaveBeenCalled();expect(api.getRocks).not.toHaveBeenCalled();expect(api.getTodos).not.toHaveBeenCalled();expect(api.getIssues).not.toHaveBeenCalled()
    const loadedMeetingDataCalls=api.getL10.mock.calls.length, loadedHeadlines=api.getHeadlines.mock.calls.length, loadedRocks=api.getRocks.mock.calls.length, loadedTodos=api.getTodos.mock.calls.length, loadedScorecard=api.getScorecard.mock.calls.length, loadedIssues=api.getIssues.mock.calls.length
    await user.click(screen.getByRole('button',{name:'Next'}))
