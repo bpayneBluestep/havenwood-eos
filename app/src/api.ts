@@ -426,6 +426,7 @@ export interface Todo {
   sharedFrom?: MeetingDisclosure
   sharedTeamIds?: string[]
   readOnly?: boolean
+  canEditDueDate?: boolean
 
   id: string
   /** Set when the item belongs to a private meeting. */
@@ -618,6 +619,9 @@ export const peekTodos = (companyId: string, mine = false, status?: string, trac
   peekRead('todos', { companyId, mine, status, trackRecordRange, meetingReview })
 
 export const saveTodo = (fields: SaveTodoFields): Promise<Todo> => post('saveTodo', fields)
+
+export const setTodoDueDate = (fields: { companyId: string; id: string; rev: number; dueDate: string }): Promise<Pick<Todo, 'dueDate' | 'rev'>> =>
+  post('setTodoDueDate', fields)
 
 export const setTodoStatus = (id: string, status: string, rev: number): Promise<Todo> =>
   post('setTodoStatus', { id, status, rev })

@@ -5,7 +5,7 @@ import {useToday} from '../lib/useToday'
 import QuickCreateButtons from '../components/QuickCreateButtons'
 import FollowupContext from '../meetings/FollowupContext'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getMeetingOccurrence, getTodos, peekTodos, saveTodo, toggleTodoCompletion } from '../api'
+import { getMeetingOccurrence, getTodos, peekTodos, saveTodo, setTodoDueDate, toggleTodoCompletion } from '../api'
 import type {PersonRef, Todo} from '../api'
 import { useApp } from '../state'
 import {
@@ -183,7 +183,7 @@ export function TodoRow({
   const overdue = isOverdue(todo,today)
   const isDone = todo.status === 'done'
   return (
-    <div {...rowEditor(()=>onEdit?.(),!onEdit||!!todo.readOnly)} className={'rowitem rowitem--clickable action-item-row' + (overdue ? ' action-item-row--overdue' : '') + (isDone ? ' rowitem--done' : '')}>
+    <div {...rowEditor(()=>onEdit?.(),!onEdit||!!todo.readOnly&&!todo.canEditDueDate)} className={'rowitem rowitem--clickable action-item-row' + (overdue ? ' action-item-row--overdue' : '') + (isDone ? ' rowitem--done' : '')}>
       <button
         className={'check' + (isDone ? ' check--on' : '')}
         disabled={todo.readOnly} onClick={onToggle}
@@ -210,13 +210,13 @@ export function TodoRow({
           {showCompany && todo.companyName && <span className="faint">{todo.companyName}</span>}
         </div>
       </div>
-      {!todo.readOnly&&(onEdit || onDrop) && (
+      {((onEdit && (!todo.readOnly || todo.canEditDueDate)) || (onDrop && !todo.readOnly)) && (
         <div className="rowitem__end">
           <RowMenu>
             {close => (
               <>
-                {onEdit && <button onClick={() => { close(); onEdit() }}>Edit action item</button>}
-                {onDrop && <button onClick={() => { close(); onDrop() }}>Drop to Issues</button>}
+                {onEdit && (!todo.readOnly || todo.canEditDueDate) && <button onClick={() => { close(); onEdit() }}>{todo.readOnly ? 'Edit due date' : 'Edit action item'}</button>}
+                {onDrop && !todo.readOnly && <button onClick={() => { close(); onDrop() }}>Drop to Issues</button>}
               </>
             )}
           </RowMenu>
@@ -250,7 +250,7 @@ export function TodoModal({
     if (existing.length) return existing
     return defaultOwnerId ? [defaultOwnerId] : []
   })
-  const [dueDate, setDueDate] = useState(initial?.dueDate || plusDaysIso(7))
+  const [dueDate, setDueDate] = useState(initial?.dueDate ?? (initial?.readOnly ? '' : plusDaysIso(7)))
   const [personal, setPersonal] = useState(!!initial?.personal)
   const [assignedTeamIds, setAssignedTeamIds] = useState<string[] | undefined>(initial?.assignedTeamIds ?? (privateMeetingScope?[]:[companyId]))
   const [recurring, setRecurring] = useState(!!initial?.recurrence)
@@ -280,12 +280,20 @@ export function TodoModal({
   }, [privateMeetingScope?.meetingId, privateMeetingScope?.occurrenceDate, meetingScope, team])
 
   const readOnly = !!initial?.readOnly
+  const dueDateOnly = readOnly && initial?.canEditDueDate === true
   const submit = async () => {
-    if (readOnly) return
-    if (!title.trim()) { setErr('A action item needs a title.'); return }
-    if (!privateMeetingScope&&!personal&&!assignedTeamIds?.length) { setErr('Select at least one team where this action item can display.'); return }
+    if (readOnly && (!initial || !dueDateOnly || !dueDate || dueDate === initial.dueDate)) return
+    if (!dueDateOnly) {
+      if (!title.trim()) { setErr('A action item needs a title.'); return }
+      if (!privateMeetingScope&&!personal&&!assignedTeamIds?.length) { setErr('Select at least one team where this action item can display.'); return }
+    }
     setBusy(true); setErr(null)
     try {
+      if (dueDateOnly && initial) {
+        await setTodoDueDate({companyId, id:initial.id, rev:initial.rev, dueDate})
+        onSaved()
+        return
+      }
       let schedule: ItemRecurrence | null = null
       try { schedule = recurrencePayload(recurring, recurrence) }
       catch (error: any) { setErr(error.message || 'Check the recurrence settings.'); setBusy(false); return }
@@ -319,6 +327,7 @@ export function TodoModal({
             busy={busy} setBusy={setBusy} setError={setErr} onArchived={onSaved}/>
           <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
           {!readOnly && <button className="btn btn--primary" onClick={submit} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>}
+          {dueDateOnly && <button className="btn btn--primary" onClick={submit} disabled={busy || !dueDate || dueDate === initial?.dueDate}>{busy ? 'Saving…' : 'Save due date'}</button>}
         </>
       }
     >
@@ -332,8 +341,9 @@ export function TodoModal({
         <label htmlFor="t-desc">Notes <span className="faint">(optional)</span></label>
         <VoiceDictationTextarea id="t-desc" className="textarea" value={description} onChange={e => setDescription(e.target.value)} />
       </div>
+      </fieldset>
       <div className="row2">
-        <div className="field">
+        <fieldset className="field edit-fields" disabled={readOnly || busy}>
           <label>Assignees</label>
           {personal && !privateMeetingScope
             ? <p className="field__hint">Personal action items stay assigned to you.</p>
@@ -342,24 +352,25 @@ export function TodoModal({
                 {meetingAttendeesError && <p className="field__hint">{meetingAttendeesError}</p>}
                 <AssigneePicker people={assigneePeople} selected={assigneeIds} selectedNames={initial?.assigneeNames || (initial?.ownerName ? [initial.ownerName] : [])} onChange={setAssigneeIds} disabled={busy || readOnly || (!!privateMeetingScope && meetingAttendees === null)} hint={privateMeetingScope ? 'Select everyone who owns this action item. Private meeting action items can be assigned only to people invited to this meeting. People already assigned stay visible.' : undefined} />
               </>}
-        </div>
+        </fieldset>
         <div className="field">
           <label htmlFor="t-due">Due</label>
-          <input id="t-due" className="input" type="date" value={dueDate || ''} onChange={e => {
+          <input id="t-due" className="input" type="date" value={dueDate || ''} disabled={busy || (readOnly && !dueDateOnly)} onChange={e => {
             const next = e.target.value
             setDueDate(next)
-            if (recurring && recurrence) setRecurrence({...recurrence, start: next || recurrence.start})
+            if (!dueDateOnly && recurring && recurrence) setRecurrence({...recurrence, start: next || recurrence.start})
           }} />
-          <div className="field__hint">Seven days out by default.</div>
+          {!initial && <div className="field__hint">Seven days out by default.</div>}
         </div>
       </div>
+      <fieldset className="edit-fields" disabled={readOnly || busy}>
       {!privateMeetingScope&&<div className="field">
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 520 }}>
           <input type="checkbox" checked={personal} onChange={e => setPersonal(e.target.checked)} />
           Personal — only you can see it, and it stays out of the Tactical meeting
         </label>
       </div>}
-      {(!privateMeetingScope&&!personal&&!initial?.meetingId||privateMeetingScope&&itemTeamMapping)&&<AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy || readOnly} allowEmpty={!!privateMeetingScope} description={privateMeetingScope?'Leave all teams unchecked to keep this action item private to the meeting. Selected teams can see it in their action item lists.':'Selected teams see the same item. This does not give their members permission to edit it.'} />}
+      {(!privateMeetingScope&&!personal&&!initial?.meetingId||privateMeetingScope&&itemTeamMapping)&&<AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy || readOnly} allowEmpty={!!privateMeetingScope} description={privateMeetingScope?'Leave all teams unchecked to keep this action item private to the meeting. Members of selected teams can see the item and edit its due date.':'Selected teams see the same item. Their members can edit its due date.'} />}
       <CadenceBuilder
         enabled={recurring}
         value={recurrence}

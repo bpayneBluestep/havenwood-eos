@@ -123,7 +123,7 @@ export default function My90() {
               ) : (
                 <div className="dashboard-action-table" role="table" aria-label="My Action Items">
                   <div className="dashboard-action-row dashboard-action-row--head" role="row"><span/>{['owner','due','team','title'].map(key=><span key={key} role="columnheader" aria-sort={todoTable.ariaSort(key)}>{todoTable.header(key)}</span>)}</div>
-                  {todoTable.rows.map(todo=><div role="row" key={todo.id} {...rowEditor(()=>setEditTodo(todo),!!todo.readOnly||!todo.companyId)} className={'dashboard-action-row'+(todo.dueDate&&todo.dueDate<today?' action-item-row--overdue':'')}>
+                  {todoTable.rows.map(todo=><div role="row" key={todo.id} {...rowEditor(()=>setEditTodo(todo),!!todo.readOnly&&!todo.canEditDueDate||!todo.companyId)} className={'dashboard-action-row'+(todo.dueDate&&todo.dueDate<today?' action-item-row--overdue':'')}>
                     <button className="check" aria-label={`Mark "${todo.title}" done`} disabled={!!todo.readOnly||!todo.companyId} onClick={async()=>{try{await toggleTodoCompletion(todo,todo.companyId||'');load()}catch(error){setErr((error as Error).message)}}}>✓</button>
                     <span role="cell" className="dashboard-action-owner"><TodoAssignees todo={todo} compact/></span>
                     <span role="cell" className={dueClass(todo.dueDate,false)}>{todo.dueDate?fmtDate(todo.dueDate):'—'}</span>

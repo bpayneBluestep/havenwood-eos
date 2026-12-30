@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
-import {cleanup,render,screen,waitFor,within} from '@testing-library/react'
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {MemoryRouter} from 'react-router-dom'
 
-const api=vi.hoisted(()=>({getTodos:vi.fn(),saveTodo:vi.fn(),peekTodos:vi.fn(),getMeetingOccurrence:vi.fn()}))
+const api=vi.hoisted(()=>({getTodos:vi.fn(),saveTodo:vi.fn(),setTodoDueDate:vi.fn(),peekTodos:vi.fn(),getMeetingOccurrence:vi.fn()}))
 const state=vi.hoisted(()=>({current:{} as any}))
 vi.mock('../api',async()=>({...await vi.importActual('../api'),...api,peekTodos:()=>undefined}))
 vi.mock('../state',()=>({useApp:()=>state.current}))
 
 import Todos,{TodoModal} from './Todos'
+import type {Todo} from '../api'
 
 const people=[{id:'a',name:'Owner A'},{id:'b',name:'Owner B'},{id:'c',name:'Owner C'}]
 const outsiders=[{id:'z',name:'Other Team Person'}]
@@ -84,4 +85,43 @@ it('lists every assignee on the action item row',async()=>{
   const owner=row.closest('.action-item-row')!.querySelector('.rowitem__owner')!
   expect(owner.textContent).toContain('Owner A')
   expect(owner.textContent).toContain('Owner B')
+})
+
+const sharedTodo:Todo = {
+  id:'t1', title:'Shared follow-up', description:'Existing notes', ownerId:'b', ownerName:'Owner B',
+  companyId:'source', assignedTeamIds:['source'], status:'open', dueDate:'2099-01-01',
+  personal:false, archivedAt:null, createdByName:'Owner B', completedAt:null, rev:2, readOnly:true,
+}
+
+it('lets a team member change only the due date of a shared action item',async()=>{
+  const user=userEvent.setup()
+  const firstRow={...sharedTodo, canEditDueDate:true}
+  const dueDate='2099-01-08'
+  api.getTodos.mockResolvedValue({rows:[firstRow]})
+  api.setTodoDueDate.mockResolvedValue({dueDate,rev:3})
+  render(<MemoryRouter><Todos/></MemoryRouter>)
+  await user.click(await screen.findByRole('button',{name:'Shared follow-up'}))
+  const editor=within(screen.getByRole('dialog',{name:'Action item details'}))
+  const due=editor.getByLabelText('Due')
+  const save=editor.getByRole<HTMLButtonElement>('button',{name:'Save due date'})
+  expect(due.matches(':disabled')).toBe(false)
+  expect(editor.getByLabelText('Action Item').matches(':disabled')).toBe(true)
+  expect(editor.getByLabelText('Notes (optional)').matches(':disabled')).toBe(true)
+  expect(editor.getByRole('checkbox',{name:'Owner B'}).matches(':disabled')).toBe(true)
+  expect(save.disabled).toBe(true)
+
+  fireEvent.change(due,{target:{value:dueDate}})
+  api.getTodos.mockResolvedValue({rows:[{...firstRow,dueDate,rev:3}]})
+  await user.click(save)
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+  expect(api.setTodoDueDate).toHaveBeenCalledWith({companyId:'source',id:'t1',rev:2,dueDate})
+  expect(api.saveTodo).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button',{name:'Shared follow-up'}))
+  expect((screen.getByLabelText('Due') as HTMLInputElement).value).toBe(dueDate)
+})
+
+it('leaves the due date disabled when the server grants view access only',()=>{
+  render(<MemoryRouter><TodoModal initial={sharedTodo} companyId="source" team={people} defaultOwnerId="a" defaultOwnerName="Owner A" onClose={()=>{}} onSaved={()=>{}}/></MemoryRouter>)
+  expect(screen.getByLabelText('Due').matches(':disabled')).toBe(true)
+  expect(screen.queryByRole('button',{name:/^Save/})).toBeNull()
 })
