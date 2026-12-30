@@ -60,6 +60,7 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
   const visibleRows=useMemo(()=>(sc?.rows||[]).filter(row=>!ownedOnly||!!row.ownerId?.trim()),[sc,ownedOnly])
   const escalating = useMemo(() => visibleRows.filter(r=>r.escalate), [visibleRows])
   const canManageSections = !!sc?.sectionLayout?.canManage && sc.sectionLayout.teamId === targetCompanyId && sc.cadence === cadence
+  const canCreate = sc?.canCreateMeasurable !== false
   const visibleSections = meetingId
     ? sc?.sectionLayout?.sections.filter(name => visibleRows.some(row => row.group === name))
     : sc?.sectionLayout?.sections
@@ -94,7 +95,7 @@ export default function Scorecard({embedded=false,ownedOnly=false,companyId,init
             </div>
           )}
           {canManageSections && <button className="btn" disabled={loadingSections} onClick={() => void openSections()}>Manage sections</button>}
-          <button className="btn btn--primary" onClick={() => setEditing('new')}>+ Measurable</button>
+          {canCreate && <button className="btn btn--primary" onClick={() => setEditing('new')}>+ Measurable</button>}
         </div>
       </div>
 

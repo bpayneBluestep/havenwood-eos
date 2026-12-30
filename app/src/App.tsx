@@ -141,7 +141,7 @@ function Shell() {
           {/* Admin (teams, people, settings, audit) is for the three hard-coded
               EOS admins only (ticket #269). The endpoint refuses everyone else;
               hiding it here just keeps it out of their way. */}
-          {(me.isAdmin || me.isTeamAdmin) && (
+          {(me.isAdmin || me.isTeamAdmin || me.canConfigureTeams) && (
             <div className="nav__group">
               <div className="nav__section">Admin</div>
               <NavLink to="/admin">
@@ -195,7 +195,7 @@ function Shell() {
           <Route path="/meetings" element={<Meetings />} />
           <Route path="/archive" element={<TeamArchive />} />
           <Route path="/meetings/:id" element={<Meeting />} />
-          {(me.isAdmin || me.isTeamAdmin) && <Route path="/admin" element={<Admin onChanged={reload} />} />}
+          {(me.isAdmin || me.isTeamAdmin || me.canConfigureTeams) && <Route path="/admin" element={<Admin onChanged={reload} />} />}
           <Route path="*" element={<NotFound />} />
         </Routes>
         </Suspense>

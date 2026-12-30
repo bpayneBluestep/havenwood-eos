@@ -4,6 +4,7 @@ import { adminSetTeamAdmin, adminAudit, adminOverview, adminPeople, adminSaveTea
 import type { AdminMember, AdminPerson, AdminTeam, AuditRow } from '../api'
 import { Avatar, Empty, ErrorBanner, Loading, Modal, RowMenu, firstLast } from '../lib/ui'
 import {MemberProfileEditor} from './MyProfile'
+import MemberPermissionsEditor from './MemberPermissions'
 import MyNotifications from './MyNotifications'
 import NotifyTesting from './NotifyTesting'
 import SettingsForm from './Settings'
@@ -110,6 +111,7 @@ function TeamsTab({ ov, onChanged, onError }: { ov: Overview; onChanged: (t?: Ad
   const [openId, setOpenId] = useState<string | null>(() => ov.teams.find(t => !t.archivedAt)?.id ?? null)
   const [creating, setCreating] = useState(false)
   const [savingTeam,setSavingTeam]=useState<string|null>(null)
+  const [creationNotice,setCreationNotice]=useState('')
   const removeTeam=async(team:AdminTeam)=>{
     const restore=!!team.archivedAt
     if(!restore&&!confirm(`Delete "${team.name}"? This removes it from active team lists. Its data stays intact. You can restore it from Show archived.`))return
@@ -134,7 +136,7 @@ function TeamsTab({ ov, onChanged, onError }: { ov: Overview; onChanged: (t?: Ad
             <h2>Teams</h2>
             <span className="faint" style={{ fontSize: 12 }}>{rows.length}</span>
             <span className="card__end">
-              {me.isAdmin&&<button className="btn btn--sm btn--primary" onClick={() => setCreating(true)}>+ New team</button>}
+              {ov.companies.length>0&&<button className="btn btn--sm btn--primary" onClick={() => setCreating(true)}>+ New team</button>}
             </span>
           </div>
           <div className="card__body--flush">
@@ -143,7 +145,7 @@ function TeamsTab({ ov, onChanged, onError }: { ov: Overview; onChanged: (t?: Ad
                 <div className="listsec">{g.label}</div>
                 {g.teams.length === 0 ? (
                   <div className="listsec__empty">
-                    {g.label === 'Other teams'
+                    {g.label === 'Other teams' && ov.companies.length>0
                       ? 'None yet. Use + New team for a group that spans companies, like a leadership or clinical team.'
                       : 'None.'}
                   </div>
@@ -185,17 +187,22 @@ function TeamsTab({ ov, onChanged, onError }: { ov: Overview; onChanged: (t?: Ad
             <TeamEditor key={open.id} team={open} onChanged={onChanged} onError={onError} />
           ) : (
             <div className="card">
-              <Empty title="No team selected">Pick a team on the left, or create one.</Empty>
+              <Empty title="No team selected">{ov.companies.length>0?'Select a team or create one.':'Select a team.'}</Empty>
             </div>
           )}
         </div>
       </div>
 
+      {creationNotice&&<p role="status">{creationNotice}</p>}
       {creating && (
         <NewTeamModal
           companies={ov.companies}
           onClose={() => setCreating(false)}
-          onCreated={t => { setCreating(false); onChanged(t); setOpenId(t.id) }}
+          onCreated={(team,canManageMembership) => {
+            setCreating(false)
+            setCreationNotice(`Created ${team.name} in ${team.homeName}.`)
+            if(canManageMembership){onChanged(team);setOpenId(team.id)}
+          }}
         />
       )}
     </>
@@ -205,6 +212,7 @@ function TeamsTab({ ov, onChanged, onError }: { ov: Overview; onChanged: (t?: Ad
 function TeamEditor({ team, onChanged, onError }: { team: AdminTeam; onChanged: (t?: AdminTeam) => void; onError: (m: string) => void }) {
   const {me}=useApp()
   const systemAdmin=!!me.isAdmin
+  const canRemoveMembers=systemAdmin||(team.canRemoveMembers??!!me.isTeamAdmin)
   const [members, setMembers] = useState<AdminMember[] | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -260,14 +268,13 @@ function TeamEditor({ team, onChanged, onError }: { team: AdminTeam; onChanged: 
         ) : (
           <PersonSearch
             teamId={team.id}
-            excludeIds={(members || []).map(m => m.id)}
+            excludeIds={[...(members || []).map(m => m.id),...(!canRemoveMembers?[me.id]:[])]}
             actionLabel="Add"
             disabled={busy}
             onPick={p => setMember(p.id, true)}
           />
         )}
       </div>
-      <div className="card__body"><p className="muted">Team admins can add and remove people from teams they manage. Only system admins can assign team admins or manage teams.</p></div>
       <div className="card__body--flush">
         {!members ? <Loading what="Loading members" /> : members.length === 0 ? (
           <Empty title="Nobody is on this team yet">
@@ -285,7 +292,7 @@ function TeamEditor({ team, onChanged, onError }: { team: AdminTeam; onChanged: 
                   </div>
                   <div className="rowitem__meta">{m.email && <span>{m.email}</span>}</div>
                 </div>
-                {!team.archivedAt && (systemAdmin || me.isTeamAdmin) && (
+                {!team.archivedAt && canRemoveMembers && (
                   <div className="rowitem__end">
                     {systemAdmin && <label><input type="checkbox" aria-label={`Team admin: ${firstLast(m)}`} checked={!!team.adminIds?.includes(m.id)} disabled={busy||m.former} onChange={async event=>{const enabled=event.target.checked;setBusy(true);try{const result=await adminSetTeamAdmin(team.id,m.id,enabled,team.rev);onChanged(result.team)}catch(error:any){if(error.current)onChanged(error.current);onError(error.message)}finally{setBusy(false)}}}/> Team admin</label>}
                     {(systemAdmin || me.id !== m.id) && <button
@@ -307,7 +314,7 @@ function TeamEditor({ team, onChanged, onError }: { team: AdminTeam; onChanged: 
 function NewTeamModal({ companies, onClose, onCreated }: {
   companies: { id: string; name: string }[]
   onClose: () => void
-  onCreated: (t: AdminTeam) => void
+  onCreated: (t: AdminTeam,canManageMembership:boolean) => void
 }) {
   const [name, setName] = useState('')
   const [homeId, setHomeId] = useState(companies[0]?.id || '')
@@ -318,7 +325,7 @@ function NewTeamModal({ companies, onClose, onCreated }: {
     setBusy(true); setErr(null)
     try {
       const r = await adminSaveTeam({ displayName: name.trim(), homeCompanyId: homeId })
-      onCreated(r.team)
+      onCreated(r.team,r.canManageMembership!==false)
     } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
   }
 
@@ -341,13 +348,12 @@ function NewTeamModal({ companies, onClose, onCreated }: {
         <VoiceDictationInput id="nt-name" className="input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Clinical Directors" autoFocus />
       </div>
       <div className="field">
-        <label htmlFor="nt-home">Belongs to</label>
+        <label htmlFor="nt-home">Home company</label>
         <select id="nt-home" className="select" value={homeId} onChange={e => setHomeId(e.target.value)}>
           {companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <div className="field__hint">
-          The company whose records hold this team's data. Members can come from any company. Rocks
-          this team raises into the roll-up show on this company's team. This can't be changed later.
+          This company stores the team's records and receives its Rock roll-ups. Choose the home company before you create the team.
         </div>
       </div>
     </Modal>
@@ -390,7 +396,11 @@ function PeopleTab({ ov, onChanged, onError }: { ov: Overview; onChanged: (t?: A
   return (
     <div className="card">
       <div className="card__head">
-        <h2>People</h2>{profileFor&&<Modal title="Edit member profile" onClose={()=>setProfileFor(null)}><MemberProfileEditor personId={profileFor.id} embedded onSaved={()=>{setProfileFor(null);onChanged()}}/></Modal>}
+        <h2>People</h2>{profileFor&&<Modal title={`Edit profile for ${firstLast(profileFor)}`} onClose={()=>setProfileFor(null)}>
+          <MemberProfileEditor personId={profileFor.id} embedded onSaved={()=>{setProfileFor(null);onChanged()}}/>
+          <h3>Permissions</h3>
+          <MemberPermissionsEditor key={profileFor.id} personId={profileFor.id} teamIds={profileFor.teamIds}/>
+        </Modal>}
         <span className="card__end faint" style={{ fontSize: 12.5 }}>
           {q.trim().length >= 2 ? 'Search results' : 'Everyone on a team, plus the admins'}
         </span>

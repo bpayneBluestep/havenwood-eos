@@ -269,7 +269,7 @@ export interface CompanyBrief {
   periods: { week: string; month: string; quarter: string; year: string }
 }
 
-export interface Me { id: string; userId: string; name: string; email: string; unitId: string; isSuper: boolean; fullAccess?: boolean; isAdmin?: boolean; isTeamAdmin?: boolean }
+export interface Me { id: string; userId: string; name: string; email: string; unitId: string; isSuper: boolean; fullAccess?: boolean; isAdmin?: boolean; isTeamAdmin?: boolean; canConfigureTeams?: boolean }
 
 export interface Bootstrap {
   branding?:{logo:string;rev:number}
@@ -330,6 +330,7 @@ export interface Scorecard {
   cadence: string
   periods: string[]
   currentPeriod: string
+  canCreateMeasurable?: boolean
   sectionLayout?: {teamId:string; rev:number; sections:string[]; canManage:boolean}
   rows: Measurable[]
 }
@@ -730,6 +731,7 @@ export interface AdminTeam {
   homeId: string
   homeName: string
   memberCount: number
+  canRemoveMembers?: boolean
   archivedAt: string | null
   eosActive: boolean
   settings: Settings
@@ -761,7 +763,17 @@ export const adminOverview = (): Promise<{ teams: AdminTeam[]; companies: { id: 
 export const adminTeam = (teamId: string): Promise<{ team: AdminTeam; members: AdminMember[] }> =>
   get('adminTeam', { companyId: teamId })
 
-export const adminSaveTeam = (fields: Record<string, unknown>): Promise<{ team: AdminTeam }> => post('adminSaveTeam', fields)
+export const adminSaveTeam = (fields: Record<string, unknown>): Promise<{ team: AdminTeam; canManageMembership?: boolean }> => post('adminSaveTeam', fields)
+
+export type MemberPermissionsReply =
+  | {available:false;reason:string}
+  | {available:true;permissions:import('../../platform/memberPermissions').MemberPermissions;scopes:import('../../platform/memberPermissions').PermissionScopes;ownUnitId:string;directoryAvailable:boolean}
+
+export const getMemberPermissions = (personId:string):Promise<MemberPermissionsReply> =>
+  get('adminMemberPermissions',{personId})
+
+export const saveMemberPermissions = (personId:string,permissions:import('../../platform/memberPermissions').MemberPermissions):Promise<MemberPermissionsReply> =>
+  post('adminSaveMemberPermissions',{personId,permissions})
 
 export const adminSetMembership = (teamId: string, personId: string, member: boolean, rev: number): Promise<{ team: AdminTeam }> =>
   post('adminSetMembership', { companyId: teamId, personId, member, rev })

@@ -36,3 +36,20 @@ it('does not show team action menus to delegated team admins',async()=>{
  mocks.me.isAdmin=false;mocks.me.isTeamAdmin=true;render(<Admin/>);await screen.findByText('Example Member')
  expect(screen.queryByRole('button',{name:'Actions for Example team'})).toBeNull();expect(screen.queryByRole('button',{name:'Delete team'})).toBeNull()
 })
+
+it('lets a delegated user create a team only in a company that the server offers',async()=>{
+ mocks.me.isAdmin=false
+ const newTeam={...team,id:'new',kind:'custom',name:'New team',homeId:'north',homeName:'North'}
+ mocks.adminOverview.mockResolvedValue({teams:[],companies:[{id:'north',name:'North'}],admins:[],reach:'top'})
+ mocks.adminSaveTeam.mockResolvedValue({team:newTeam,canManageMembership:false})
+ render(<Admin/>)
+ const user=userEvent.setup()
+ await user.click(await screen.findByRole('button',{name:'+ New team'}))
+ expect(screen.getByRole('option',{name:'North'})).toBeTruthy()
+ expect(screen.getAllByRole('option')).toHaveLength(1)
+ await user.type(screen.getByRole('textbox',{name:'Team name'}),'New team')
+ await user.click(screen.getByRole('button',{name:'Create team'}))
+ expect(await screen.findByText('Created New team in North.')).toBeTruthy()
+ expect(mocks.adminSaveTeam).toHaveBeenCalledWith({displayName:'New team',homeCompanyId:'north'})
+ expect(mocks.adminTeam).not.toHaveBeenCalled()
+})
