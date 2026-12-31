@@ -50,6 +50,7 @@ export default function Todos({embedded=false,companyId,initialRows}:{embedded?:
   const [trackRecord,setTrackRecord]=useState<import('../../../platform/todoTrackRecord').TrackRecordRow[]|null>(null)
   const [rows, setRows] = useState<Todo[] | null>(()=>actionItemsVisibleOnTeam(initialRows,targetCompanyId)?.filter(row=>row.status==='open')||(!embedded && peekTodos(targetCompanyId, false, 'open', '3m')?.rows)||null)
   const [err, setErr] = useState<string | null>(null)
+  const [savingStatus, setSavingStatus] = useState<Set<string>>(() => new Set())
   const [editing, setEditing] = useState<Todo | 'new' | null>(null)
   const [dropFor, setDropFor] = useState<Todo | null>(null)
   const sectionActive=useLiveSectionActive('todos')
@@ -65,16 +66,29 @@ export default function Todos({embedded=false,companyId,initialRows}:{embedded?:
     try {const result=await request;if(version===requestVersion.current){setRows(previous=>reconcileRows(previous,embedded?actionItemsVisibleOnTeam(result.rows,targetCompanyId)||[]:result.rows));setTrackRecord(result.trackRecord?.rows || null)}}
     catch(e){if(version===requestVersion.current)setErr(e instanceof Error?e.message:String(e))}
   }, [targetCompanyId, mine, showDone,trackRange,embedded])
+  const latestLoad = useRef(load)
+  latestLoad.current = load
 
   useEffect(() => { if(!embedded){const cached=peekTodos(targetCompanyId, mine, showDone?undefined:'open', trackRange);setRows(cached?.rows||null);setTrackRecord(cached?.trackRecord?.rows||null);void load()}else if(preloadAtMount&&!initialRows){void load()} return()=>{++requestVersion.current} }, [load,embedded,preloadAtMount,initialRows,targetCompanyId,mine,showDone,trackRange])
   useVisiblePolling(load,10000,embedded&&sectionActive,!initialRows)
 
   const toggle = async (t: Todo) => {
-    const next = t.status === 'done' ? 'open' : 'done'
-    // Optimistic — flip locally, then reconcile from the server's copy.
-    setRows(rs => rs ? rs.map(x => (x.id === t.id ? { ...x, status: next } as Todo : x)) : rs)
-    try { await toggleTodoCompletion(t, targetCompanyId); load() }
-    catch (e: any) { setErr(e.message); load() }
+    if (savingStatus.has(t.id)) return
+    setSavingStatus(ids => new Set(ids).add(t.id))
+    setErr(null)
+    try {
+      await toggleTodoCompletion(t, targetCompanyId)
+      await latestLoad.current()
+    } catch (error) {
+      await latestLoad.current()
+      setErr(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSavingStatus(ids => {
+        const pending = new Set(ids)
+        pending.delete(t.id)
+        return pending
+      })
+    }
   }
 
   const visible = (rows || []).filter(row => !overdueOnly || isOverdue(row, today)).sort((a, b) => sort === 'owner' ? compareNames(todoAssigneeLabel(a), todoAssigneeLabel(b)) : sort === 'owner-desc' ? compareNames(todoAssigneeLabel(b), todoAssigneeLabel(a)) : compareDates(a.dueDate, b.dueDate, sort === 'due-desc'))
@@ -126,7 +140,7 @@ export default function Todos({embedded=false,companyId,initialRows}:{embedded?:
           <div className="card card__body--flush">
             <div className="rows">
               {open.map(t => (
-                <TodoRow key={t.id} todo={t} onToggle={() => toggle(t)} onEdit={() => setEditing(t)} onDrop={() => setDropFor(t)} />
+                <TodoRow key={t.id} todo={t} savingStatus={savingStatus.has(t.id)} onToggle={() => toggle(t)} onEdit={() => setEditing(t)} onDrop={() => setDropFor(t)} />
               ))}
               {open.length === 0 && <Empty title={overdueOnly ? 'No overdue action items match this scope' : "Everything's done"} />}
             </div>
@@ -138,7 +152,7 @@ export default function Todos({embedded=false,companyId,initialRows}:{embedded?:
               <div className="card__body--flush">
                 <div className="rows">
                   {done.map(t => (
-                    <TodoRow key={t.id} todo={t} onToggle={() => toggle(t)} onEdit={() => setEditing(t)} onDrop={() => setDropFor(t)} />
+                    <TodoRow key={t.id} todo={t} savingStatus={savingStatus.has(t.id)} onToggle={() => toggle(t)} onEdit={() => setEditing(t)} onDrop={() => setDropFor(t)} />
                   ))}
                 </div>
               </div>
@@ -171,13 +185,14 @@ export default function Todos({embedded=false,companyId,initialRows}:{embedded?:
 }
 
 export function TodoRow({
-  todo, onToggle, onEdit, onDrop, showCompany,
+  todo, onToggle, onEdit, onDrop, showCompany, savingStatus,
 }: {
   todo: Todo
   onToggle: () => void
   onEdit?: () => void
   onDrop?: () => void
   showCompany?: boolean
+  savingStatus?: boolean
 }) {
   const today = useToday()
   const overdue = isOverdue(todo,today)
@@ -186,7 +201,7 @@ export function TodoRow({
     <div {...rowEditor(()=>onEdit?.(),!onEdit||!!todo.readOnly&&!todo.canEditDueDate)} className={'rowitem rowitem--clickable action-item-row' + (overdue ? ' action-item-row--overdue' : '') + (isDone ? ' rowitem--done' : '')}>
       <button
         className={'check' + (isDone ? ' check--on' : '')}
-        disabled={todo.readOnly} onClick={onToggle}
+        disabled={savingStatus || (!!todo.readOnly && !todo.canSetStatus)} onClick={onToggle}
         aria-label={isDone ? `Mark "${todo.title}" not done` : `Mark "${todo.title}" done`}
       >
         ✓
@@ -370,7 +385,7 @@ export function TodoModal({
           Personal — only you can see it, and it stays out of the Tactical meeting
         </label>
       </div>}
-      {(!privateMeetingScope&&!personal&&!initial?.meetingId||privateMeetingScope&&itemTeamMapping)&&<AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy || readOnly} allowEmpty={!!privateMeetingScope} description={privateMeetingScope?'Leave all teams unchecked to keep this action item private to the meeting. Members of selected teams can see the item and edit its due date.':'Selected teams see the same item. Their members can edit its due date.'} />}
+      {(!privateMeetingScope&&!personal&&!initial?.meetingId||privateMeetingScope&&itemTeamMapping)&&<AssignedTeamsField teams={companies} selected={assignedTeamIds} defaultTeamId={companyId} onChange={setAssignedTeamIds} disabled={busy || readOnly} allowEmpty={!!privateMeetingScope} description={privateMeetingScope?'Leave all teams unchecked to keep this action item private to the meeting. Members of selected teams can mark the item done and edit its due date.':'Selected teams see the same item. Their members can mark it done and edit its due date.'} />}
       <CadenceBuilder
         enabled={recurring}
         value={recurrence}

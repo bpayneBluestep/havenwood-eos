@@ -428,6 +428,7 @@ export interface Todo {
   sharedTeamIds?: string[]
   readOnly?: boolean
   canEditDueDate?: boolean
+  canSetStatus?: boolean
 
   id: string
   /** Set when the item belongs to a private meeting. */
@@ -624,8 +625,8 @@ export const saveTodo = (fields: SaveTodoFields): Promise<Todo> => post('saveTod
 export const setTodoDueDate = (fields: { companyId: string; id: string; rev: number; dueDate: string }): Promise<Pick<Todo, 'dueDate' | 'rev'>> =>
   post('setTodoDueDate', fields)
 
-export const setTodoStatus = (id: string, status: string, rev: number): Promise<Todo> =>
-  post('setTodoStatus', { id, status, rev })
+export const setTodoStatus = (id: string, status: Todo['status'], rev: number, companyId?: string): Promise<Pick<Todo, 'id' | 'status' | 'completedAt' | 'rev'>> =>
+  post('setTodoStatus', { id, status, rev, companyId })
 
 function isMissingAction(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false
@@ -639,6 +640,10 @@ function isMissingAction(error: unknown): boolean {
  * Traction `completeTodo` action; falls back to setTodoStatus + saveTodo when unpublished.
  */
 export async function completeTodo(todo: Todo, companyId: string): Promise<{completed: Todo; next: Todo | null}> {
+  if (todo.readOnly || !todo.recurrence) {
+    const status = await setTodoStatus(todo.id, 'done', todo.rev, companyId)
+    return {completed: {...todo, ...status}, next: null}
+  }
   try {
     const data = await post('completeTodo', {id: todo.id, rev: todo.rev, companyId})
     return {completed: data.completed || data, next: data.next ?? null}
@@ -646,8 +651,8 @@ export async function completeTodo(todo: Todo, companyId: string): Promise<{comp
     if (!isMissingAction(error)) throw error
   }
 
-  const completed = await setTodoStatus(todo.id, 'done', todo.rev)
-  if (!todo.recurrence) return {completed, next: null}
+  const status = await setTodoStatus(todo.id, 'done', todo.rev, companyId)
+  const completed = {...todo, ...status}
 
   const plan = planRecurringCompletion('todo', todo.recurrence, todo.dueDate, todayIso())
   let archived = completed
@@ -692,8 +697,8 @@ export async function completeTodo(todo: Todo, companyId: string): Promise<{comp
 /** Mark done (with recurrence archive+spawn) or reopen. */
 export async function toggleTodoCompletion(todo: Todo, companyId: string): Promise<{todo: Todo; next: Todo | null}> {
   if (todo.status === 'done') {
-    const reopened = await setTodoStatus(todo.id, 'open', todo.rev)
-    return {todo: reopened, next: null}
+    const reopened = await setTodoStatus(todo.id, 'open', todo.rev, companyId)
+    return {todo: {...todo, ...reopened}, next: null}
   }
   const {completed, next} = await completeTodo(todo, companyId)
   return {todo: completed, next}

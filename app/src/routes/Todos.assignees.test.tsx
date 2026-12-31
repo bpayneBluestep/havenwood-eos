@@ -27,7 +27,7 @@ beforeEach(()=>{
     companies:[company, otherCompany], itemTeamMapping:true,
   }
 })
-afterEach(()=>cleanup())
+afterEach(()=>{cleanup();vi.unstubAllGlobals()})
 
 it('shows every team member as a checkbox and saves multiple assignees',async()=>{
   const user=userEvent.setup()
@@ -92,6 +92,45 @@ const sharedTodo:Todo = {
   companyId:'source', assignedTeamIds:['source'], status:'open', dueDate:'2099-01-01',
   personal:false, archivedAt:null, createdByName:'Owner B', completedAt:null, rev:2, readOnly:true,
 }
+
+it('completes and reopens a shared action item from the standalone list',async()=>{
+  const user=userEvent.setup()
+  let row:Todo={...sharedTodo,canEditDueDate:true,canSetStatus:true}
+  api.getTodos.mockImplementation(async()=>({rows:[row]}))
+  const post=vi.fn(async (_url:string,request:RequestInit)=>{
+    const body=JSON.parse(String(request.body))
+    row={...row,status:body.status,completedAt:body.status==='done'?'2026-12-30T20:00:00Z':null,rev:row.rev+1}
+    return new Response(JSON.stringify({ok:true,data:{id:row.id,status:row.status,completedAt:row.completedAt,rev:row.rev}}))
+  })
+  vi.stubGlobal('fetch',post)
+  render(<MemoryRouter><Todos/></MemoryRouter>)
+  await screen.findByRole('button',{name:'Mark "Shared follow-up" done'})
+  await user.click(screen.getByRole('button',{name:'Show done'}))
+  await user.click(screen.getByRole('button',{name:'Mark "Shared follow-up" done'}))
+  const reopen=await screen.findByRole('button',{name:'Mark "Shared follow-up" not done'})
+  expect(JSON.parse(String(post.mock.calls[0][1].body))).toEqual({action:'setTodoStatus',companyId:'source',id:'t1',status:'done',rev:2})
+  await user.click(reopen)
+  await screen.findByRole('button',{name:'Mark "Shared follow-up" done'})
+  expect(JSON.parse(String(post.mock.calls[1][1].body))).toEqual({action:'setTodoStatus',companyId:'source',id:'t1',status:'open',rev:3})
+  expect(api.saveTodo).not.toHaveBeenCalled()
+})
+
+it('keeps the completion checkbox locked for a view without status access',async()=>{
+  api.getTodos.mockResolvedValue({rows:[{...sharedTodo,canEditDueDate:true}]})
+  render(<MemoryRouter><Todos/></MemoryRouter>)
+  const done=await screen.findByRole<HTMLButtonElement>('button',{name:'Mark "Shared follow-up" done'})
+  expect(done.disabled).toBe(true)
+})
+
+it('shows the server error when completion fails',async()=>{
+  const user=userEvent.setup()
+  api.getTodos.mockResolvedValue({rows:[{...sharedTodo,canSetStatus:true}]})
+  vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({ok:false,error:'STALE',detail:'This action item changed since you loaded it.'}))))
+  render(<MemoryRouter><Todos/></MemoryRouter>)
+  await user.click(await screen.findByRole('button',{name:'Mark "Shared follow-up" done'}))
+  expect(await screen.findByText('This action item changed since you loaded it.')).toBeTruthy()
+  expect(screen.getByRole('button',{name:'Mark "Shared follow-up" done'})).toBeTruthy()
+})
 
 it('lets a team member change only the due date of a shared action item',async()=>{
   const user=userEvent.setup()
