@@ -28,7 +28,7 @@ import {VoiceDictationInput} from '../components/VoiceDictation'
 
 type Tab = 'teams' | 'people' | 'settings' | 'agendas' | 'notifications' | 'notifyTesting' | 'audit'
 
-interface Overview { teams: AdminTeam[]; companies: { id: string; name: string }[]; admins: { id: string; name: string }[]; reach: string }
+type Overview = Awaited<ReturnType<typeof adminOverview>>
 
 export default function Admin({ onChanged }: { onChanged?: () => void }) {
   const {me,notifyTest}=useApp()
@@ -197,11 +197,13 @@ function TeamsTab({ ov, onChanged, onError }: { ov: Overview; onChanged: (t?: Ad
       {creating && (
         <NewTeamModal
           companies={ov.companies}
+          defaultCompanyId={ov.defaultCompanyId}
           onClose={() => setCreating(false)}
-          onCreated={(team,canManageMembership) => {
+          onCreated={(team,canManageMembership,joinedTeam) => {
             setCreating(false)
             setCreationNotice(`Created ${team.name} in ${team.homeName}.`)
             if(canManageMembership){onChanged(team);setOpenId(team.id)}
+            else if(joinedTeam)onChanged()
           }}
         />
       )}
@@ -311,13 +313,14 @@ function TeamEditor({ team, onChanged, onError }: { team: AdminTeam; onChanged: 
   )
 }
 
-function NewTeamModal({ companies, onClose, onCreated }: {
+function NewTeamModal({ companies, defaultCompanyId, onClose, onCreated }: {
   companies: { id: string; name: string }[]
+  defaultCompanyId?: string
   onClose: () => void
-  onCreated: (t: AdminTeam,canManageMembership:boolean) => void
+  onCreated: (t: AdminTeam,canManageMembership:boolean,joinedTeam:boolean) => void
 }) {
   const [name, setName] = useState('')
-  const [homeId, setHomeId] = useState(companies[0]?.id || '')
+  const [homeId, setHomeId] = useState(companies.find(company=>company.id===defaultCompanyId)?.id||companies[0]?.id||'')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -325,7 +328,7 @@ function NewTeamModal({ companies, onClose, onCreated }: {
     setBusy(true); setErr(null)
     try {
       const r = await adminSaveTeam({ displayName: name.trim(), homeCompanyId: homeId })
-      onCreated(r.team,r.canManageMembership!==false)
+      onCreated(r.team,r.canManageMembership!==false,!!r.joinedTeam)
     } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
   }
 

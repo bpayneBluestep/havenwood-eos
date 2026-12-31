@@ -53,3 +53,46 @@ it('lets a delegated user create a team only in a company that the server offers
  expect(mocks.adminSaveTeam).toHaveBeenCalledWith({displayName:'New team',homeCompanyId:'north'})
  expect(mocks.adminTeam).not.toHaveBeenCalled()
 })
+
+it('selects the default company first and refreshes access when the creator joins',async()=>{
+ mocks.me.isAdmin=false
+ const newTeam={...team,id:'new',kind:'custom',name:'New team',homeId:'north',homeName:'North'}
+ mocks.adminOverview.mockResolvedValue({teams:[],companies:[{id:'another',name:'Another'},{id:'north',name:'North'}],defaultCompanyId:'north',admins:[],reach:'top'})
+ mocks.adminSaveTeam.mockResolvedValue({team:newTeam,canManageMembership:false,joinedTeam:true})
+ const refresh=vi.fn()
+ render(<Admin onChanged={refresh}/>)
+ const user=userEvent.setup()
+ await user.click(await screen.findByRole('button',{name:'+ New team'}))
+ expect(screen.getByLabelText<HTMLSelectElement>('Home company').value).toBe('north')
+ await user.type(screen.getByRole('textbox',{name:'Team name'}),'New team')
+ await user.click(screen.getByRole('button',{name:'Create team'}))
+ expect(await screen.findByText('Created New team in North.')).toBeTruthy()
+ expect(mocks.adminSaveTeam).toHaveBeenCalledWith({displayName:'New team',homeCompanyId:'north'})
+ expect(refresh).toHaveBeenCalledTimes(1)
+ expect(mocks.adminTeam).not.toHaveBeenCalled()
+})
+
+it('opens a newly created team for member additions without exposing removal or role controls',async()=>{
+ mocks.me.isAdmin=false
+ const created={...team,id:'new',kind:'custom',name:'New team',homeId:'north',homeName:'North',canRemoveMembers:false}
+ const creator={id:'admin',name:'Team Creator',email:'',former:false}
+ const colleague={id:'colleague',name:'Local Colleague',email:'',former:false}
+ mocks.adminOverview.mockResolvedValue({teams:[],companies:[{id:'north',name:'North'}],defaultCompanyId:'north'})
+ mocks.adminSaveTeam.mockResolvedValue({team:created,canManageMembership:true,joinedTeam:true})
+ mocks.adminTeam.mockResolvedValueOnce({team:created,members:[creator]})
+  .mockResolvedValue({team:{...created,rev:4},members:[creator,colleague]})
+ mocks.adminPeople.mockResolvedValue({rows:[{...colleague,teamIds:[]}]})
+ mocks.adminSetMembership.mockResolvedValue({team:{...created,rev:4}})
+ render(<Admin/>)
+ const user=userEvent.setup()
+ await user.click(await screen.findByRole('button',{name:'+ New team'}))
+ await user.type(screen.getByRole('textbox',{name:'Team name'}),'New team')
+ await user.click(screen.getByRole('button',{name:'Create team'}))
+ await screen.findByText('Team Creator')
+ await user.type(screen.getByRole('textbox',{name:'Search staff to add'}),'Colleague')
+ await user.click(await screen.findByRole('button',{name:/^Add$/}))
+ expect(mocks.adminSetMembership).toHaveBeenCalledWith('new','colleague',true,3)
+ await screen.findByText('Local Colleague')
+ expect(screen.queryByRole('button',{name:'Remove'})).toBeNull()
+ expect(screen.queryByRole('checkbox',{name:/Team admin:/})).toBeNull()
+})

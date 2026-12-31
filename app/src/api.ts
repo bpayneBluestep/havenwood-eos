@@ -757,13 +757,13 @@ export interface AuditRow {
   detail: any
 }
 
-export const adminOverview = (): Promise<{ teams: AdminTeam[]; companies: { id: string; name: string }[]; admins: { id: string; name: string }[]; reach: string }> =>
+export const adminOverview = (): Promise<{ teams: AdminTeam[]; companies: { id: string; name: string }[]; admins: { id: string; name: string }[]; reach: string; defaultCompanyId?: string }> =>
   get('adminOverview')
 
 export const adminTeam = (teamId: string): Promise<{ team: AdminTeam; members: AdminMember[] }> =>
   get('adminTeam', { companyId: teamId })
 
-export const adminSaveTeam = (fields: Record<string, unknown>): Promise<{ team: AdminTeam; canManageMembership?: boolean }> => post('adminSaveTeam', fields)
+export const adminSaveTeam = (fields: Record<string, unknown>): Promise<{ team: AdminTeam; canManageMembership?: boolean; joinedTeam?: boolean }> => post('adminSaveTeam', fields)
 
 export type MemberPermissionsReply =
   | {available:false;reason:string}

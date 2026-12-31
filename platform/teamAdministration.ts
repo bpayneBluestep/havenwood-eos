@@ -13,3 +13,22 @@ export function changeTeamAdmin(team:any, personId:string, enabled:boolean, curr
  if(enabled)ids.push(personId)
  return ids
 }
+export function defaultTeamCreationCompanyId(
+ unitId:string,
+ companyTeams:{id:string;unitId:string;archivedAt?:string|null;active:boolean}[],
+ preferredCompanyId:string,
+):string {
+ if(!unitId)return ''
+ const ownCompanies=companyTeams.filter(team=>team.unitId===unitId&&team.active&&!team.archivedAt)
+ const preferred=ownCompanies.find(team=>team.id===preferredCompanyId)
+ return preferred?.id||(ownCompanies.length===1?ownCompanies[0].id:'')
+}
+
+export function canCreatorAddTeamMembers(
+ team:{kind:string;homeId:string;creatorId?:string;memberIds:string[];archivedAt?:string|null;settings:{eosActive:boolean}}|null,
+ actorId:string,
+ defaultCompanyId:string,
+):boolean {
+ return !!team&&!!actorId&&!!defaultCompanyId&&team.kind==='custom'&&team.homeId===defaultCompanyId&&
+  !team.archivedAt&&team.settings.eosActive&&team.creatorId===actorId&&team.memberIds.includes(actorId)
+}
