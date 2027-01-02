@@ -4,9 +4,12 @@ import Rocks from './Rocks'
 import {HeadlineForm} from './Headlines'
 import {DropToIssueModal} from '../components/DropToIssue'
 import Scorecard from './Scorecard'
+import Vision from './Vision'
 import type {Todo,Headline} from '../api'
 import LiveMeetings from '../meetings/LiveMeetings'
 import MeetingPeople from '../meetings/MeetingPeople'
+import MeetingAgendaPreview from '../meetings/MeetingAgendaPreview'
+import {MeetingWorkGuides} from '../components/WorkGuide'
 import {isHeadlinesSection} from '../meetings/LiveSectionContext'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useLocation } from 'react-router-dom'
@@ -35,7 +38,7 @@ import {getEarlierOneOnOneCheckIns, oneOnOneAttendeeIds} from '../meetings/check
  * it never shows on the company lists or the company L10.
  */
 export default function Meeting() {
-  const {me} = useApp()
+  const {me,companies} = useApp()
   const {id=''}=useParams()
   const query=new URLSearchParams(useLocation().search)
   const requestedSessionId=query.get('session')||undefined
@@ -44,7 +47,9 @@ export default function Meeting() {
   const [occs, setOccs] = useState<Occurrence[]>([])
   const [roster, setRoster] = useState<Person[]>([])
   const [date, setDate] = useState<string>(requestedDate)
-  const [occ, setOcc] = useState<MeetingOccurrence | null>(null)
+  const [loadedOccurrence, setOcc] = useState<MeetingOccurrence | null>(null)
+  const occ = loadedOccurrence?.meeting.id===id && loadedOccurrence.date===date ? loadedOccurrence : null
+  const occurrenceRequest = useRef(0)
   const [err, setErr] = useState<string | null>(null)
   const [notFound, setNotFound] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -68,12 +73,15 @@ export default function Meeting() {
   }, [id])
 
   const loadOcc = useCallback(() => {
+    const request=++occurrenceRequest.current
     if (!date) { setOcc(null); return }
-    getMeetingOccurrence(id, date).then(setOcc).catch(e => setErr(e.message))
+    getMeetingOccurrence(id, date)
+      .then(result=>{if(request===occurrenceRequest.current)setOcc(result)})
+      .catch(e=>{if(request===occurrenceRequest.current)setErr(e.message)})
   }, [id, date])
 
   useEffect(() => { loadSeries() }, [loadSeries])
-  useEffect(() => { setOcc(null); loadOcc() }, [loadOcc])
+  useEffect(() => { setOcc(null); loadOcc(); return ()=>{occurrenceRequest.current++} }, [loadOcc])
 
   const reloadAll = () => { loadSeries(); loadOcc() }
   const earliestDate=earlierDateCursor||occs[0]?.date||''
@@ -94,12 +102,19 @@ export default function Meeting() {
   const renderPrivateSection = ({kind,label}:{kind:string;label:string}) => {
     if(!occ)return null
     const sectionKind=kind.toLowerCase(),sectionLabel=label.trim().toLowerCase()
-    if(sectionKind==='segue'||sectionLabel.includes('head / heart / hands')||sectionLabel.includes('check-in'))return <HeadHeartHandsCard key={id+date} occ={occ} onError={setErr}/>
+    if(sectionKind==='segue'||sectionLabel.includes('head / heart / hands')||sectionLabel.includes('check-in'))return <div key={`${id}:${date}`}>
+      {(!occ.meeting.meetingTypeId||occ.meeting.meetingTypeId==='one-on-one')&&occ.workGuides?.length===2&&<MeetingWorkGuides guides={occ.workGuides}/>}
+      <HeadHeartHandsCard occ={occ} onError={setErr}/>
+    </div>
     if(isHeadlinesSection(kind,label))return <HeadlinesCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
     if(sectionKind==='todos'||sectionLabel.includes('action item')||sectionLabel==='to-dos')return <TodosCard key={id+date} occ={occ} onChange={loadOcc} onError={setErr}/>
     if(sectionKind==='ids'||sectionKind==='issues'||sectionLabel==='issues')return <Issues key={id+date} embedded companyId={meeting?.companyId} headingLabel={label} initialRows={occ.issues} meetingScope={{meetingId:occ.meeting.id,occurrenceDate:occ.date}} meetingTeam={occ.attendees} onChange={loadOcc}/>
     if(sectionKind==='rocks'||sectionLabel.includes('rock'))return <Rocks key={id+date} embedded companyId={meeting?.companyId} headingLabel={label}/>
     if(sectionKind==='scorecard'||sectionLabel.includes('scorecard')||sectionLabel.includes('grit'))return <Scorecard key={id+date} companyId={meeting?.companyId} embedded meetingId={occ.meeting.id} meetingDate={occ.date}/>
+    if(sectionKind==='vision'&&occ.agenda){
+      const team=companies?.find(team=>team.id===occ.meeting.companyId)
+      return <Vision embedded companyId={team?.homeId||occ.meeting.companyId}/>
+    }
     return null
   }
 
@@ -116,6 +131,15 @@ export default function Meeting() {
   const archive = async () => {
     try { await archiveMeeting(meeting.id, !!meeting.archivedAt); reloadAll() } catch (e: any) { setErr(e.message) }
   }
+  const peopleReview=occ&&!occ.cancelled&&occ.attendees.some(person=>person.id===me.id)
+    ?<MeetingPeople key={`${id}:${date}`} occurrence={occ} occurrences={occs}
+        loadEarlierDates={hasEarlierDates?loadEarlierDates:undefined} loadingEarlierDates={loadingEarlier}/>
+    :null
+  const agendaPreview=occ?.agenda?.length ? <MeetingAgendaPreview key={`${id}:${date}`}
+    sections={occ.agenda} renderSection={section=><>
+      {renderPrivateSection(section)}
+      {isHeadlinesSection(section.kind,section.label)&&peopleReview}
+    </>}/> : null
 
   return (
     <div className="page">
@@ -165,10 +189,7 @@ export default function Meeting() {
             </div>
           </div>
           <LiveMeetings key={id+date} companyId={meeting.companyId} fixedMeetingTypeId={meeting.meetingTypeId} meetingId={id} date={date} requestedSessionId={requestedSessionId} renderPrivateSection={renderPrivateSection} privateItemContext={{attendees:occ.attendees,onSaved:loadOcc}}
-            peopleReview={occ.meeting.id === id && occ.date === date && !occ.cancelled && occ.attendees.some(person => person.id === me.id)
-              ? <MeetingPeople key={`${id}:${date}`} occurrence={occ} occurrences={occs}
-                  loadEarlierDates={hasEarlierDates?loadEarlierDates:undefined} loadingEarlierDates={loadingEarlier}/>
-              : null}/>
+            peopleReview={peopleReview} agendaPreview={agendaPreview}/>
         </>
       )}
 

@@ -865,6 +865,8 @@ export interface MeetingOccurrence {
   headlines: Headline[]
   checkIns?: MeetingCheckIn[]
   peopleReviews?: MeetingPersonReview[]
+  agenda?: import('../../platform/liveSessionModel').LiveSection[]
+  workGuides?: import('../../platform/workGuide').MeetingWorkGuide[]
 }
 
 export const getMeetings = (companyId: string, includeArchived = false): Promise<{ rows: Meeting[] }> =>
@@ -1042,7 +1044,9 @@ export interface NotificationPreferences {phone:string;assignment:NotificationCh
 export const getMyNotificationPreferences=():Promise<NotificationPreferences>=>get('myNotificationPreferences')
 export const saveMyNotificationPreferences=(preferences:Omit<NotificationPreferences,'rev'|'updatedAt'>,rev:number):Promise<NotificationPreferences>=>post('saveMyNotificationPreferences',{preferences,rev})
 export const getMemberProfile=(personId?:string):Promise<MemberProfileReply>=>get(personId?'adminMemberProfile':'myProfile',personId?{personId}:{})
-export const saveMemberProfile=(profile:{preferredName:string;photo:string;initials?:string;rev:number},personId?:string):Promise<MemberProfileReply>=>post(personId?'adminSaveMemberProfile':'saveMyProfile',{...profile,...(personId?{personId}:{})})
+export const getMemberWorkGuide=(personId:string):Promise<{guide:import('../../platform/workGuide').WorkGuide}>=>
+  get('memberWorkGuide',{personId})
+export const saveMemberProfile=(profile:Omit<MemberProfileReply['profile'],'updatedAt'>,personId?:string):Promise<MemberProfileReply>=>post(personId?'adminSaveMemberProfile':'saveMyProfile',{...profile,...(personId?{personId}:{})})
 
 
 // Additive foundation. Domain pages remain gated until their own task is complete.

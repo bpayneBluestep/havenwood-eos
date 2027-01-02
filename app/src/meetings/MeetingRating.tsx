@@ -92,7 +92,7 @@ interface Props {
  savedRating: number | null
  savedRatingMax: number
  busy: boolean
- onSave: (choices: MeetingRatingChoices) => Promise<boolean>
+ onSave?: (choices: MeetingRatingChoices) => Promise<boolean>
 }
 
 export default function MeetingRating({format, savedChoices, savedRating, savedRatingMax, busy, onSave}: Props) {
@@ -107,7 +107,7 @@ export default function MeetingRating({format, savedChoices, savedRating, savedR
   <h3 id={id}>{format === 'tactical' ? 'Rate this Tactical meeting' : 'Rate this one-on-one'}</h3>
   <form className="meeting-rating" onSubmit={async event => {
    event.preventDefault()
-   if (complete && await onSave(complete)) setDraft(null)
+   if (complete && onSave && await onSave(complete)) setDraft(null)
   }}>
    {shownCategories.map(category => {
     const {label, prompt} = categories[category]
@@ -124,7 +124,7 @@ export default function MeetingRating({format, savedChoices, savedRating, savedR
        ? 'We started on time with everyone present.' : prompt}</p>
       {category === 'l10Format' && <L10Guidelines/>}
      </div>
-     <fieldset className="meeting-rating__selection" disabled={busy} aria-labelledby={categoryId} aria-describedby={`${promptId} ${hintId}`}>
+     <fieldset className="meeting-rating__selection" disabled={busy||!onSave} aria-labelledby={categoryId} aria-describedby={`${promptId} ${hintId}`}>
       <p id={hintId}>Select the percent achievement in this category</p>
       <div className="meeting-rating__choices">
        {options.map(option => <label key={option.points}>
@@ -136,7 +136,7 @@ export default function MeetingRating({format, savedChoices, savedRating, savedR
      </fieldset>
     </div>
    })}
-   <div className="meeting-rating__footer">
+   {onSave&&<div className="meeting-rating__footer">
     <div role="status">
      <span>{complete ? `Your score ${meetingRatingTotal(complete)}/${meetingRatingMax(format)}` : `${answered} of ${shownCategories.length} categories answered`}</span>
      {savedRating !== null && <small className="muted">Saved rating {savedRating}/{savedRatingMax}</small>}
@@ -144,7 +144,7 @@ export default function MeetingRating({format, savedChoices, savedRating, savedR
     <button type="submit" className="btn btn--primary" disabled={!complete || busy || (!!savedChoices && !draft)}>
      {busy ? 'Saving…' : 'Save rating'}
     </button>
-   </div>
+   </div>}
   </form>
  </section>
 }

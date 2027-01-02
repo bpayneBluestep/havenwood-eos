@@ -858,6 +858,17 @@ describe('track record and typed meeting scheduling',()=>{
   expect(api.liveSessionAction).toHaveBeenCalledWith(expect.objectContaining({meetingId:'existing',command:'start'}))
   expect(onDone).toHaveBeenCalledWith(expect.objectContaining({id:'existing'}),'session-existing',expect.any(String))
  })
+ it('can save a one-on-one for preview from the start dialog without starting a session',async()=>{
+  const onDone=vi.fn()
+  render(<MemoryRouter><MeetingForm onDone={onDone} initialMeetingTypeId="one-on-one" startImmediately/></MemoryRouter>)
+  const button=await screen.findByRole('button',{name:'Save and preview'})
+  await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(button)
+  await waitFor(()=>expect(onDone).toHaveBeenCalledWith(expect.objectContaining({id:'created'}),undefined,expect.any(String)))
+  expect(api.saveMeeting).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({meetingTypeId:'one-on-one'}))
+  expect(api.saveMeeting.mock.calls[0][0]).not.toHaveProperty('startNow')
+  expect(api.liveSessionAction).not.toHaveBeenCalled()
+ })
  it('clears the previous team attendees when a different team is selected',async()=>{
   state.current.teams={source:people,second:[{id:'c',name:'Member C'}]};api.getMeetingTypes.mockImplementation(async(teamId)=>({rev:0,types:defaultMeetingTypes().map(type=>({...type,name:type.id==='l10'&&teamId==='second'?'Second team review':type.name}))}));render(<MeetingForm onDone={()=>{}}/>);await waitFor(()=>expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Tactical'));const user=userEvent.setup();await user.selectOptions(screen.getByLabelText('Meeting team'),'second');await waitFor(()=>expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Second team review'));expect(screen.queryByText('Owner A')).toBeNull();expect(screen.getAllByRole('checkbox')).toHaveLength(1);expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);await user.type(screen.getByLabelText('Start time'),'09:30');await user.click(screen.getByRole('button',{name:'Create meeting'}));await waitFor(()=>expect(api.saveMeeting).toHaveBeenCalledWith(expect.objectContaining({companyId:'second',title:'Second team review',attendeeIds:['c'],recurrence:expect.objectContaining({startTime:'09:30'})})))
  })

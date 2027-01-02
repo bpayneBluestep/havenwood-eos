@@ -1,0 +1,134 @@
+.work-guide {
+  margin: 0 0 16px;
+}
+
+.work-guide > h3 {
+  margin: 0 0 10px;
+}
+
+.work-guide__columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.work-guide__participant {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.work-guide__participant > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.work-guide__participant h4 {
+  margin: 0;
+}
+
+.work-guide__expand {
+  margin-inline-start: auto;
+}
+
+.work-guide__panel--compact {
+  max-block-size: min(34vh, 240px);
+  overflow: auto;
+}
+
+.work-guide__panel--compact dd {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.work-guide__answers {
+  margin: 6px 0;
+}
+
+.work-guide__answers > div {
+  padding: 5px 0;
+}
+
+.work-guide__answers dt {
+  position: relative;
+  font-weight: 600;
+}
+
+.work-guide__answers dd {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.work-guide__field-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.work-guide__field-title a {
+  font-size: .875em;
+}
+
+.work-guide__help {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline: 4px;
+}
+
+.work-guide__info {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--accent);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.work-guide__tooltip {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  width: min(330px, 100%);
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  box-shadow: 0 3px 12px #0002;
+  font-weight: 400;
+}
+
+.work-guide__help:hover .work-guide__tooltip:not([data-dismissed="true"]),
+.work-guide__info:focus-visible + .work-guide__tooltip:not([data-dismissed="true"]),
+.work-guide__tooltip[data-open="true"] {
+  display: block;
+}
+
+.work-guide__editor,
+.work-guide__profile {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 620px) {
+  .work-guide__columns { grid-template-columns: 1fr; }
+}

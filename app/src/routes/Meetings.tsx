@@ -117,7 +117,7 @@ export function MeetingForm({
 
   const toggle = (id: string) => setIds(cur => (cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]))
 
-  const submit = async () => {
+  const submit = async (preview = false) => {
     if (submitting.current) return
     setDuplicate(null)
     if (!title.trim()) { setErr('A meeting needs a title.'); return }
@@ -126,6 +126,7 @@ export function MeetingForm({
 
     async function saveAndOpen() {
       const date = createdMeeting?.date || (startImmediately ? todayIso() : start)
+      const startLive=startImmediately&&!preview
       const m = createdMeeting?.meeting || await saveMeeting({
         id: meeting?.id,
         companyId: meeting ? undefined : selectedTeamId,
@@ -134,15 +135,16 @@ export function MeetingForm({
         attendeeIds: ids,
         recurrence: { freq, start: date, startTime: startImmediately ? localTimeNow() : startTime, until },
         rev: meeting?.rev,
-        ...(startImmediately ? { startNow: true } : {}),
+        ...(startLive ? { startNow: true } : {}),
       })
-      if (startImmediately) {
+      if (startLive) {
         if (!createdMeeting) setCreatedMeeting({ meeting: m, date })
         const session = await liveSessionAction({
           companyId: m.companyId, meetingId: m.id, date, command: 'start', meetingTypeId: meetingTypeId || undefined,
         })
         onDone(m, session.id, date)
-      } else onDone(m)
+      } else if(preview) onDone(m,undefined,date)
+      else onDone(m)
     }
 
     submitting.current = true
@@ -218,7 +220,9 @@ export function MeetingForm({
       </fieldset>
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         {onCancel && <button className="btn" onClick={onCancel} disabled={busy}>Cancel</button>}
-        <button className="btn btn--primary" onClick={submit} disabled={busy || !types || !title.trim() || !startTime}>
+        {startImmediately&&meetingTypeId==='one-on-one'&&<button type="button" className="btn"
+          onClick={()=>void submit(true)} disabled={busy || !types || !title.trim() || !startTime}>Save and preview</button>}
+        <button className="btn btn--primary" onClick={()=>void submit()} disabled={busy || !types || !title.trim() || !startTime}>
           {busy ? (startImmediately?'Starting…':'Saving…') : startImmediately?(createdMeeting?'Retry start':'Start private meeting'):meeting ? 'Save meeting' : 'Create meeting'}
         </button>
       </div>

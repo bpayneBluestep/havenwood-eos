@@ -1,4 +1,12 @@
-export interface MemberProfile {preferredName:string;photo:string;initials?:string;rev:number;updatedAt?:string}
+import {validateWorkGuide} from './workGuide'
+import type {WorkGuide} from './workGuide'
+
+export interface MemberProfile {preferredName:string;photo:string;initials?:string;rev:number;updatedAt?:string;workGuide?:WorkGuide}
+
+export function profileWithoutWorkGuide(profile:MemberProfile):Omit<MemberProfile,'workGuide'> {
+ const {workGuide,...basic}=profile
+ return basic
+}
 export const MAX_PROFILE_PHOTO_LENGTH=131072
 export function profileTarget(actorId:string,isAdmin:boolean,requested:unknown,adminAction:boolean):string {
  if(!actorId)throw new Error('A staff account is required.')
@@ -51,7 +59,9 @@ export function saveMemberProfile(current:MemberProfile|undefined,input:unknown,
  if(typeof expectedRev!=='number'||!Number.isInteger(expectedRev)||expectedRev!==(current?.rev||0))throw new Error('This profile changed. Reload before saving.')
  const profile=validateMemberProfile(input)
  if(!input||typeof input!=='object'||(input as Partial<MemberProfile>).initials===undefined)profile.initials=current?.initials||''
- return {...profile,rev:(current?.rev||0)+1,updatedAt}
+ const answers=(input as Partial<MemberProfile>).workGuide
+ const workGuide=answers===undefined?current?.workGuide:validateWorkGuide(answers)
+ return {...profile,rev:(current?.rev||0)+1,updatedAt,...(workGuide===undefined?{}:{workGuide})}
 }
 export function profileFirstName(fullName:string,preferredName=''):string {
  if(preferredName.trim())return preferredName.trim().split(/\s+/)[0]

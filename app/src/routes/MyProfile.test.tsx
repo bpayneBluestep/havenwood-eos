@@ -19,3 +19,31 @@ it('uses preferred names and photos while retaining full accessible names and fa
 it('keeps duplicate-name people separate by identity',()=>{render(<MemberProfilesContext.Provider value={{enabled:true,profiles:{one:{preferredName:'Alex',photo:'',rev:1},two:{preferredName:'Sam',photo:'',rev:1}},people:[{id:'one',name:'First Last'},{id:'two',name:'First Last'}]}}><PersonName id="one" name="First Last"/><PersonName id="two" name="First Last"/><Avatar name="First Last"/></MemberProfilesContext.Provider>);expect(screen.getByText('Alex')).toBeTruthy();expect(screen.getByText('Sam')).toBeTruthy();expect(screen.getByText('FL')).toBeTruthy()})
 
 it('lets an admin edit a selected staff profile without requiring a team context',async()=>{render(<MemberProfileEditor personId="other" embedded/>);await screen.findByLabelText('Preferred first name');expect(api.getMemberProfile).toHaveBeenCalledWith('other');fireEvent.change(screen.getByLabelText('Preferred first name'),{target:{value:'Admin edit'}});await userEvent.setup().click(screen.getByRole('button',{name:'Save profile'}));await waitFor(()=>expect(api.saveMemberProfile).toHaveBeenCalledWith({preferredName:'Admin edit',photo:'',initials:'',rev:2},'other'))})
+
+it('lets a person fill in and save their own guide with assessment links and prompt help',async()=>{
+  const current={...reply,profile:{...reply.profile,workGuide:{}}}
+  api.getMemberProfile.mockResolvedValue(current)
+  api.saveMemberProfile.mockResolvedValue({...current,profile:{...current.profile,rev:3,workGuide:{purpose:'Coach new staff'}}})
+  render(<MyProfile/>)
+  const field=await screen.findByRole('textbox',{name:/personal “why”/})
+  fireEvent.change(field,{target:{value:'Coach new staff'}})
+  expect(screen.getByRole('link',{name:/assessment for Big Five/}).getAttribute('href')).toContain('truity.com')
+  const user=userEvent.setup()
+  const help=screen.getByRole('button',{name:/Help for.*personal “why”/})
+  await user.click(help)
+  expect(help.getAttribute('aria-expanded')).toBe('true')
+  expect(document.getElementById(help.getAttribute('aria-describedby')!)?.textContent).toContain('specific examples')
+  await user.keyboard('{Escape}')
+  expect(help.getAttribute('aria-expanded')).toBe('false')
+  await user.click(screen.getByRole('button',{name:'Save profile'}))
+  await screen.findByText('Profile saved.')
+  expect(api.saveMemberProfile).toHaveBeenCalledWith(expect.objectContaining({rev:2,workGuide:{purpose:'Coach new staff'}}),undefined)
+})
+
+it('keeps guide editing out of the administrator profile editor',async()=>{
+  api.getMemberProfile.mockResolvedValue({...reply,profile:{...reply.profile,workGuide:{purpose:'Personal answer'}}})
+  render(<MemberProfileEditor personId="other" embedded/>)
+  await screen.findByLabelText('Preferred first name')
+  expect(screen.queryByRole('heading',{name:'How to work with me'})).toBeNull()
+  expect(screen.queryByText('Personal answer')).toBeNull()
+})

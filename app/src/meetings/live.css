@@ -48,6 +48,9 @@
 @media(max-width:700px) { .live-meeting__columns {grid-template-columns:1fr;} }
 
 .live-meeting__content { margin-top:20px; min-width:0; }
+.meeting-agenda-preview { margin-top: 12px; }
+.meeting-agenda-preview__steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
+.meeting-agenda-preview__steps [aria-current="step"] { color: var(--accent); background: var(--accent-weak); border-color: var(--accent); }
 .live-meeting__celebration { position:relative; width:min(100%,560px); aspect-ratio:1.788; margin:8px auto 20px; overflow:hidden; border:1px solid var(--border); border-radius:12px; box-shadow:0 10px 28px #0002; transform-origin:27% 58%; animation:michael-pop-wave 2.1s cubic-bezier(.2,.8,.2,1) both; }
 .live-meeting__celebration img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
 .live-meeting__celebration .live-meeting__wink { opacity:0; animation:michael-wink 3.2s ease-in-out both; }
