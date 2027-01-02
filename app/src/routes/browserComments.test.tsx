@@ -986,10 +986,8 @@ describe('compact meeting review comments',()=>{
   const session={id:'live',companyId:'source',meetingId:'',date:'2026-11-12',title:'Example live meeting',hostId:'a',hostName:'Owner A',status:'ended' as const,activeIndex:0,activeStartedAt:null,startedAt:Date.now(),endedAt:Date.now(),sections:defaultLiveSections(),rev:1,participants:[],joined:true,canControl:true,serverNow:Date.now()}
   api.getLiveSessions.mockResolvedValue({sessions:[session],serverNow:Date.now()})
   function MeetingsNav(){const navigate=useNavigate();return <NavLink to="/meetings" onClick={event=>{event.preventDefault();navigate('/meetings',{replace:true,state:{meetingsLobby:Date.now()}})}}>Meetings</NavLink>}
-  render(<MemoryRouter initialEntries={['/meetings']}><MeetingsNav/><Routes><Route path="/meetings" element={<Meetings/>}/></Routes></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/meetings?session=live']}><MeetingsNav/><Routes><Route path="/meetings" element={<Meetings/>}/></Routes></MemoryRouter>)
   const user=userEvent.setup()
-  await user.click(await screen.findByRole('button',{name:'Past meetings'}))
-  await user.click(await screen.findByRole('button',{name:'View recap'}))
   await screen.findByRole('heading',{name:'Conclusion',level:3})
   expect(screen.queryByRole('heading',{name:'Meetings'})).toBeNull()
   await user.click(screen.getByRole('link',{name:'Meetings'}))

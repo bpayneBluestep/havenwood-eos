@@ -51,3 +51,26 @@ it('shows earlier check-ins below current ones and keeps the current meeting for
   fireEvent.change(within(section).getByLabelText('Check-in date'), {target: {value: previousDate}})
   expect((within(section).getByRole('combobox', {name: 'Head rating'}) as HTMLSelectElement).value).toBe('')
 })
+
+it('keeps the requested future occurrence when it is outside the standard date list',async()=>{
+  const date='2099-04-06'
+  const attendees=[{id:'josh',name:'Josh'}]
+  const meeting:MeetingRecord={
+    id:'future',companyId:'team',companyName:'Team',title:'One-on-one',kind:'meeting',
+    meetingTypeId:'one-on-one',attendees,recurrence:{freq:'none',start:date,until:''},
+    nextDate:date,archivedAt:null,canEdit:true,rev:1,
+  }
+  const occurrence={date,attendees,cancelled:false,changed:false}
+  vi.mocked(getMeeting).mockImplementation(async(_id,from)=>({
+    meeting,occurrences:from===date?[occurrence]:[],roster:[],
+  }))
+  vi.mocked(getMeetingOccurrence).mockResolvedValue({meeting,...occurrence,checkIns:[],issues:[],todos:[],headlines:[]})
+  vi.mocked(getMeetingCheckIns).mockResolvedValue([])
+  render(<MemoryRouter initialEntries={[`/meetings/future?date=${date}`]}>
+    <Routes><Route path="/meetings/:id" element={<Meeting/>}/></Routes>
+  </MemoryRouter>)
+  const option=await screen.findByRole('option',{name:/Apr 6/})
+  expect((option as HTMLOptionElement).selected).toBe(true)
+  expect(getMeeting).toHaveBeenCalledWith('future',date,date)
+  expect(getMeetingOccurrence).toHaveBeenCalledWith('future',date)
+})

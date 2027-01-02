@@ -60,17 +60,23 @@ export default function Meeting() {
   const loadSeries = useCallback(() => {
     setErr(null)
     getMeeting(id)
-      .then(r => {
-        setMeeting(r.meeting); setOccs(r.occurrences); setRoster(r.roster); setEarlierDateCursor('')
+      .then(async r => {
+        let occurrences=r.occurrences
+        if(/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)&&requestedDate>todayIso()&&
+          !occurrences.some(item=>item.date===requestedDate)){
+          const requested=await getMeeting(id,requestedDate,requestedDate)
+          occurrences=[...occurrences,...requested.occurrences].sort((a,b)=>a.date.localeCompare(b.date))
+        }
+        setMeeting(r.meeting); setOccs(occurrences); setRoster(r.roster); setEarlierDateCursor('')
         setDate(cur => {
-          if (cur && r.occurrences.some(o => o.date === cur)) return cur
+          if (cur && occurrences.some(o => o.date === cur)) return cur
           const t = todayIso()
-          const next = r.occurrences.find(o => o.date >= t)
-          return (next || r.occurrences[r.occurrences.length - 1] || { date: '' }).date
+          const next = occurrences.find(o => o.date >= t)
+          return (next || occurrences[occurrences.length - 1] || { date: '' }).date
         })
       })
       .catch(e => { if (e.code === 'NOT_FOUND') setNotFound(true); else setErr(e.message) })
-  }, [id])
+  }, [id, requestedDate])
 
   const loadOcc = useCallback(() => {
     const request=++occurrenceRequest.current
@@ -136,7 +142,8 @@ export default function Meeting() {
         loadEarlierDates={hasEarlierDates?loadEarlierDates:undefined} loadingEarlierDates={loadingEarlier}/>
     :null
   const agendaPreview=occ?.agenda?.length ? <MeetingAgendaPreview key={`${id}:${date}`}
-    sections={occ.agenda} renderSection={section=><>
+    sections={occ.agenda} ratingFormat={!occ.meeting.meetingTypeId||occ.meeting.meetingTypeId==='one-on-one'?'one-on-one':undefined}
+    renderSection={section=><>
       {renderPrivateSection(section)}
       {isHeadlinesSection(section.kind,section.label)&&peopleReview}
     </>}/> : null

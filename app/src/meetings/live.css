@@ -193,8 +193,8 @@
 .meeting-lobby__setup .select { width:100% !important; max-width:none !important; min-height:40px; background-color:var(--panel); border-color:var(--border-2); border-radius:8px; color:var(--fg); font-size:14px; }
 .meeting-lobby__actions { display:flex; align-items:flex-start; gap:14px; margin-top:22px; }
 .meeting-lobby__primary-action { display:grid; gap:8px; width:160px; }
-.meeting-lobby__primary-action .btn,.meeting-lobby__past { width:100%; min-height:40px; padding:0 10px; border-radius:8px; white-space:nowrap; }
-.meeting-lobby__past { width:140px; }
+.meeting-lobby__primary-action .btn,.meeting-lobby__past,.meeting-lobby__preview { width:100%; min-height:40px; padding:0 10px; border-radius:8px; white-space:nowrap; }
+.meeting-lobby__past,.meeting-lobby__preview { width:140px; }
 .meeting-lobby__primary-action .field__hint { line-height:1.4; }
 .meeting-lobby__empty { margin:16px 0 0; color:var(--muted); font-size:12px; }
 .meeting-lobby>.rows .rowitem { margin-top:16px; border:1px solid var(--border); border-radius:10px; padding:14px; }

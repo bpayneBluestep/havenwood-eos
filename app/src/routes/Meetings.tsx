@@ -43,7 +43,10 @@ export default function Meetings() {
         </div>}
       </div>}
 
-      <LiveMeetings key={`${company.id}:${lobbyKey}`} companyId={company.id} onActiveChange={setLiveOpen} onPrivateMeetingTypeSelected={typeId=>{setAddingMeetingTypeId(typeId);setAdding(true)}} requestedSessionId={requestedSessionId}/>
+      <LiveMeetings key={`${company.id}:${lobbyKey}`} companyId={company.id} onActiveChange={setLiveOpen}
+        onPrivateMeetingTypeSelected={typeId=>{setAddingMeetingTypeId(typeId);setAdding(true)}}
+        onMeetingPreview={type=>nav(`/meetings/preview?${new URLSearchParams({team:company.id,type})}`)}
+        requestedSessionId={requestedSessionId}/>
       {scheduledOpen && <ScheduledMeetings key={company.id} companyId={company.id} onClose={() => setScheduledOpen(false)} />}
 
       {adding && (

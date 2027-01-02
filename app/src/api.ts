@@ -1027,6 +1027,14 @@ export const getLiveSessions = (scope:{companyId:string;meetingId?:string;date?:
 export const liveSessionAction = (fields:Record<string,unknown>):Promise<import('../../platform/liveSessionModel').LiveSessionView> => post('liveSessionAction',fields)
 
 export const getMeetingTypes=(companyId:string):Promise<import('../../platform/meetingTypes').MeetingTypeCatalog>=>get('meetingTypes',{companyId})
+export interface MeetingPreviewReply {
+  name: string
+  scope: 'team' | 'private'
+  sections: import('../../platform/liveSessionModel').LiveSection[]
+  occurrence?: {id:string; date:string}
+}
+export const getMeetingPreview=(companyId:string,meetingTypeId:string):Promise<MeetingPreviewReply>=>
+  get('meetingPreview',{companyId,meetingTypeId})
 export const adminMeetingTypes=(teamId:string):Promise<import('../../platform/meetingTypes').MeetingTypeCatalog>=>get('adminMeetingTypes',{teamId})
 export const adminSaveMeetingTypes=(teamId:string,catalog:import('../../platform/meetingTypes').MeetingTypeCatalog):Promise<import('../../platform/meetingTypes').MeetingTypeCatalog>=>post('adminSaveMeetingTypes',{teamId,...catalog})
 export interface OrganizationMeetingTemplatesReply {rev:number;templateRev:number;types:import('../../platform/meetingTypes').MeetingType[];defaults:import('../../platform/meetingTypes').MeetingTemplateAssignments}

@@ -41,6 +41,7 @@ const Issues = lazy(pages['/issues'])
 const Todos = lazy(pages['/todos'])
 const Headlines = lazy(pages['/headlines'])
 const Meetings = lazy(pages['/meetings'])
+const MeetingPreview = lazy(() => import('./routes/MeetingPreview'))
 const Meeting = lazy(() => import('./routes/Meeting'))
 const MyNotifications = lazy(() => import('./routes/MyNotifications'))
 const MyProfile = lazy(() => import('./routes/MyProfile'))
@@ -193,6 +194,7 @@ function Shell() {
           <Route path="/headlines" element={<Headlines />} />
           <Route path="/l10" element={<Navigate to="/meetings" replace />} />
           <Route path="/meetings" element={<Meetings />} />
+          <Route path="/meetings/preview" element={<MeetingPreview />} />
           <Route path="/archive" element={<TeamArchive />} />
           <Route path="/meetings/:id" element={<Meeting />} />
           {(me.isAdmin || me.isTeamAdmin || me.canConfigureTeams) && <Route path="/admin" element={<Admin onChanged={reload} />} />}
